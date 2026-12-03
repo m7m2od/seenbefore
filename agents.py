@@ -176,7 +176,8 @@ def show(c):
 
 
 def investigate(inc):
-    """Find the cause: exact memory match (no LLM), similar memories (LLM), or the runbook (LLM)."""
+    """Find the cause: exact memory match (no LLM), similar memories (LLM), or the runbook (LLM).
+    The prompt holds the 3 closest memories in tier `similar` and only the runbook sections in tier `new`."""
     agent, codes = f"investigator:{inc['service']}", inc["codes"]
     found = meko.call("context_search", query=inc["sentence"], conversation_id=inc["conversation"],
                       datapack_id=pack, agent_id=agent, limit=20)["results"]
@@ -194,9 +195,11 @@ def investigate(inc):
     else:
         tier = "similar" if best and best["match"] >= SIMILAR else "new"
         user = f"Service: {inc['service']}\nWhat changed: {inc['sentence']}\n"
-        if cands:
+        # Weak matches (under 0.8) stay out of the prompt: in Run 6 they never helped, and on the server the model
+        # took the cause of a 67% match (a pure latency incident called "Memory leak ... seen before").
+        if tier == "similar":
             user += "\nPast confirmed incidents (closest shape first):\n" + "\n".join(map(show, cands[:3])) + "\n"
-        if tier == "new":
+        else:
             user += "\nRunbook sections:\n" + "\n\n".join(runbook) + "\n"
         try:
             v = {"verdict": "new", "memory": None, "cause": "unknown", "fix": "", "confidence": 0.0, "reason": ""} \
