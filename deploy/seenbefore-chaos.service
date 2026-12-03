@@ -9,7 +9,7 @@ Slice=seenbefore.slice
 WorkingDirectory=/opt/seenbefore/app
 Environment=HOME=/opt/seenbefore PATH=/opt/seenbefore/.local/bin:/usr/bin:/bin PYTHONUNBUFFERED=1
 Environment=OPS_DB=/opt/seenbefore/data/seenbefore.db SERVICES=shop-a=http://127.0.0.1:8081,shop-b=http://127.0.0.1:8082 DATAPACK=seenbefore
-Environment=CHAOS_EVERY=900 ENGINEER_DELAY=45 FAULT_SCALE=0.3
+Environment=CHAOS_EVERY=900 ENGINEER_DELAY=45 FAULT_SCALE=0.3 TRAFFIC=1
 ExecStart=/usr/bin/python3 chaos.py
 Restart=always
 RestartSec=5
