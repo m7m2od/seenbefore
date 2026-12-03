@@ -198,7 +198,7 @@ def investigate(inc):
             v["fix"] = used["fix"] if used else FIXES.get(v["cause"], "")
             # The model sometimes names a memory by its id ("shop-a (d3b0551a)"). Say which incident it is.
             for c in cands:
-                v["reason"] = re.sub(r"(?:\bid:? ?)?" + c["id"][:8] + r"[0-9a-f-]*", f"incident {c['incident']}", str(v["reason"]))
+                v["reason"] = re.sub(r"(?:\b(?:id:?|incident) ?)?" + c["id"][:8] + r"[0-9a-f-]*", f"incident {c['incident']}", str(v["reason"]))
         except Exception:                       # one attempt only; the error itself is in the log
             wanted, tier = tier, "fallback"
             close = best if best and best["match"] >= SIMILAR else None   # never guess from a weak match
