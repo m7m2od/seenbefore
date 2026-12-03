@@ -4,7 +4,7 @@
 
 page -> GET /api/state every 2 s -> SQLite (read-only) + each service's /metrics + Meko (cached)
 """
-import base64, http.server, json, os, socket, sqlite3, threading, time, urllib.request
+import base64, contextlib, http.server, json, os, socket, sqlite3, threading, time, urllib.request
 from urllib.parse import urlparse, parse_qs
 import load
 
@@ -35,12 +35,17 @@ def runbook():
     return out
 
 
+@contextlib.contextmanager
 def ro():
-    """A read-only connection. (mode=ro cannot open a WAL file whose -shm file is missing, so use query_only.)"""
+    """A read-only connection, closed at the end of the `with` block (sqlite3's own `with` does not close).
+    (mode=ro cannot open a WAL file whose -shm file is missing, so use query_only.)"""
     db = sqlite3.connect(DB)
-    db.execute("PRAGMA query_only=1")
-    db.row_factory = sqlite3.Row
-    return db
+    try:
+        db.execute("PRAGMA query_only=1")
+        db.row_factory = sqlite3.Row
+        yield db
+    finally:
+        db.close()
 
 
 def q(db, sql, *args):
