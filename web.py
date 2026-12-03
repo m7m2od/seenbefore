@@ -126,9 +126,8 @@ def ops(db):
     chaos = None
     if has_table(db, "chaos"):
         chaos = {r["status"]: r["n"] for r in q(db, "SELECT status, COUNT(*) n FROM chaos GROUP BY status")}
-    last = q(db, "SELECT MAX(ts) t FROM log WHERE agent LIKE '%:%'")[0]["t"]
     return {"llm": llm, "meko": mk, "incidents": inc, "trend": trend, "memory": memory(), "chaos": chaos,
-            "meko_up": meko_up(), "last_log_age_s": round(time.time() - last, 1) if last else None}
+            "meko_up": meko_up(), **loop_health(db)}
 
 
 def metrics(url):
@@ -229,11 +228,21 @@ def fault(body):
     return {"ok": True, "message": f"Asked for {name} on {svc}. It starts within a few seconds."}
 
 
+def loop_health(db):
+    """Are the agent and chaos loops alive? Age of each heartbeat in the `beat` table (older than 30 s =
+    stopped). Without that table, fall back to the age of the last agent log row."""
+    last = q(db, "SELECT MAX(ts) t FROM log WHERE agent LIKE '%:%'")[0]["t"]
+    out = {"last_log_age_s": round(time.time() - last, 1) if last else None, "beats": None}
+    if has_table(db, "beat"):
+        out["beats"] = {r["name"]: {"age_s": round(time.time() - r["ts"], 1), "running": time.time() - r["ts"] <= 30}
+                        for r in q(db, "SELECT name, ts FROM beat")}
+    return out
+
+
 def healthz():
     with ro() as db:
-        last = q(db, "SELECT MAX(ts) t FROM log WHERE agent LIKE '%:%'")[0]["t"]
-    return {"ok": True, "meko": meko_up(), "services": {n: metrics(u) is not None for n, u in SERVICES.items()},
-            "last_log_age_s": round(time.time() - last, 1) if last else None}
+        loops = loop_health(db)
+    return {"ok": True, "meko": meko_up(), "services": {n: metrics(u) is not None for n, u in SERVICES.items()}, **loops}
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -251,7 +260,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         url = urlparse(self.path)
         def go():
             try:
-                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                size = int(self.headers.get("Content-Length") or 0)
+                if not 0 <= size <= 10000:
+                    raise ValueError
+                body = json.loads(self.rfile.read(size) or b"{}")
             except ValueError:
                 raise Bad(400, "Send a JSON body.")
             if not isinstance(body, dict):

@@ -34,6 +34,10 @@ canvas.big { height: 120px; }
 table { width: 100%; border-collapse: collapse; background: var(--card); }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 14px; }
 th { font-weight: 600; color: var(--muted); font-size: 13px; }
+table.dense td { padding: 4px 8px; font-size: 13px; line-height: 1.35; }
+table.dense td.num, table.dense td:nth-child(2) { white-space: nowrap; }
+table.dense td:nth-child(3) { min-width: 300px; }
+button.link { background: none; color: var(--accent); padding: 6px 0; text-decoration: underline; }
 tr.click { cursor: pointer; } tr.click:hover { background: #f0f5fc; }
 .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
 button, select, textarea { font: inherit; }
@@ -73,7 +77,8 @@ pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; background
   <div class="grid" id="services"></div>
   <h2>Incidents</h2>
   <p class="muted">Newest first. Click one to see why the agent decided what it did.</p>
-  <div class="scroll"><table id="incidents"></table></div>
+  <div class="scroll"><table id="incidents" class="dense"></table></div>
+  <div id="more"></div>
   <h2>Operations</h2>
   <div id="ops"></div>
 </div>
@@ -102,7 +107,7 @@ const fmt = {
   usd: v => "$" + (v || 0).toFixed(v >= 1 ? 2 : 4),
   pct: v => v == null ? "–" : Math.round(v * 100) + "%",
   ago: s => s == null ? "never" : s < 90 ? Math.round(s) + " s ago" : s < 5400 ? Math.round(s / 60) + " min ago" : Math.round(s / 3600) + " h ago",
-  time: t => t ? new Date(t * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit"}) : "–",
+  time: t => t ? new Date(t * 1000).toTimeString().slice(0, 8) : "–",
 };
 const METRICS = [
   ["p95", "Latency", v => fmt.ms(v)],
@@ -117,14 +122,17 @@ const TIER = {
 };
 const tierBadge = t => t ? el("span", {class: "badge " + TIER[t][1], text: TIER[t][0]}) : el("span", {class: "muted", text: "–"});
 
-// One small line chart. series: [{xs, ys, color}]; o.split: x before which the line is grey;
-// o.shade: [x0, x1] window to shade; o.fmt: value format; o.xfmt: x format for the hover text.
+// One small line chart. series: [{xs, ys, color}], a y of null = no data (gap);
+// o.split: x before which the line is grey; o.shade: [x0, x1] window to shade;
+// o.fmt: value format; o.xfmt: x format for the hover text.
+// It draws only once the canvas is in the page, at its real width: call redraw() after inserting.
 function chart(cv, series, o) {
   const draw = hx => {
     const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
-    cv.width = w * dpr; cv.height = h * dpr;
+    if (!cv.isConnected || !w) return;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
     const g = cv.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
-    const xs = series.flatMap(s => s.xs), ys = series.flatMap(s => s.ys);
+    const xs = series.flatMap(s => s.xs), ys = series.flatMap(s => s.ys).filter(y => y != null);
     if (!xs.length) { g.fillStyle = "#5a6472"; g.font = "12px system-ui"; g.fillText("no data", 4, h / 2); return; }
     const x0 = o.x0 ?? Math.min(...xs), x1 = o.x1 ?? Math.max(...xs);
     const mx = o.top ?? Math.max(...ys, 0), top = (o.top ?? mx * 1.15) || 1, pad = 14;
@@ -135,31 +143,39 @@ function chart(cv, series, o) {
     for (const s of series) {
       g.lineWidth = 2; g.lineJoin = "round";
       for (let i = 1; i < s.xs.length; i++) {
-        if (s.xs[i] - s.xs[i - 1] > 3) continue;     // no line across missing seconds
+        if (s.xs[i] - s.xs[i - 1] > 3 || s.ys[i] == null || s.ys[i - 1] == null) continue;   // gap: no data
         g.strokeStyle = o.split != null && s.xs[i] <= o.split ? "#aab1bb" : s.color;
         g.beginPath(); g.moveTo(X(s.xs[i - 1]), Y(s.ys[i - 1])); g.lineTo(X(s.xs[i]), Y(s.ys[i])); g.stroke();
       }
-      if (o.dots) for (let i = 0; i < s.xs.length; i++) { g.fillStyle = s.color; g.beginPath(); g.arc(X(s.xs[i]), Y(s.ys[i]), 4, 0, 7); g.fill(); }
+      if (o.dots) for (let i = 0; i < s.xs.length; i++) if (s.ys[i] != null) { g.fillStyle = s.color; g.beginPath(); g.arc(X(s.xs[i]), Y(s.ys[i]), 4, 0, 7); g.fill(); }
     }
     if (hx != null) {   // hover: crosshair + value of each series at the nearest point
       const s0 = series[0]; let i = 0;
       s0.xs.forEach((x, j) => { if (Math.abs(X(x) - hx) < Math.abs(X(s0.xs[i]) - hx)) i = j; });
       g.strokeStyle = "#18202c"; g.lineWidth = 1; g.beginPath(); g.moveTo(X(s0.xs[i]), 0); g.lineTo(X(s0.xs[i]), h); g.stroke();
-      const label = (o.xfmt ? o.xfmt(s0.xs[i]) + ": " : "") + series.map(s => (s.name ? s.name + " " : "") + (o.fmt || String)(s.ys[i])).join(", ");
+      const label = (o.xfmt ? o.xfmt(s0.xs[i]) + ": " : "") + series.map(s => (s.name ? s.name + " " : "") + (s.ys[i] == null ? "no requests" : (o.fmt || String)(s.ys[i]))).join(", ");
       g.font = "12px system-ui"; const tw = g.measureText(label).width + 8, tx = Math.min(Math.max(X(s0.xs[i]) - tw / 2, 0), w - tw);
       g.fillStyle = "rgba(255,255,255,.92)"; g.fillRect(tx, h - 22, tw, 18); g.fillStyle = "#18202c"; g.fillText(label, tx + 4, h - 9);
     }
   };
-  cv.onmousemove = e => draw(e.offsetX); cv.onmouseleave = () => draw(null);
+  cv._draw = draw; cv.onmousemove = e => draw(e.offsetX); cv.onmouseleave = () => draw(null);
   draw(null);
 }
+const redraw = root => root.querySelectorAll("canvas").forEach(c => c._draw && c._draw(null));
+// Redraw any chart whose size changed (window resize, zoom, a section that was hidden). Run on resize and every poll.
+const fixSizes = () => document.querySelectorAll("canvas").forEach(c => {
+  if (c._draw && c.width !== Math.round(c.clientWidth * (devicePixelRatio || 1))) c._draw(null); });
+addEventListener("resize", fixSizes);
+
+// A second with no requests has no latency, errors or database wait: show a gap, not a 0.
+const NEEDS_TRAFFIC = ["p95", "err", "dbwait"];
 
 const metricChart = (rows, key, label, f, o, big) => {
   const cv = el("canvas", {class: big ? "big" : "", role: "img", "aria-label": label});
-  const last = rows.length ? f(rows[rows.length - 1][key]) : "–";
+  const ys = rows.map(r => NEEDS_TRAFFIC.includes(key) && r.rps === 0 ? null : r[key]);
+  const last = ys.length && ys[ys.length - 1] != null ? f(ys[ys.length - 1]) : "–";
   const box = el("div", {class: "chart"}, el("div", {class: "label"}, el("span", {text: label}), el("span", {class: "num", text: big ? "" : last})), cv);
-  requestAnimationFrame(() => chart(cv, [{xs: rows.map(r => r.ts), ys: rows.map(r => r[key]), color: "#257de0"}],
-    {fmt: f, xfmt: t => fmt.time(t), ...o}));
+  chart(cv, [{xs: rows.map(r => r.ts), ys, color: "#257de0"}], {fmt: f, xfmt: t => fmt.time(t), ...o});
   return box;
 };
 
@@ -193,27 +209,37 @@ function renderServices() {
     const shade = s.opened ? [s.opened, S.now] : null;
     const x1 = S.now, x0 = x1 - 180;
     charts.replaceChildren(...METRICS.map(([k, l, f]) => metricChart(s.rows, k, l, f, {shade, x0, x1})));
+    redraw(charts);
   }
 }
 
 // ---------- Incidents ----------
 function engineerText(i) {
   if (i.status === "resolved") return i.correct ? "confirmed" : "corrected to " + (i.cause || "?");
-  return {open: "waiting for the shape", diagnosed: "waiting", noise: "not needed (noise)", unconfirmed: "nobody answered"}[i.status] || i.status;
+  return {open: "waiting", diagnosed: "waiting", noise: "not needed (noise)", unconfirmed: "nobody answered"}[i.status] || i.status;
 }
+// Only the parts of the shape sentence that moved; cut at a word, never inside one.
+function moved(sentence, max = 80) {
+  const t = (sentence || "").split(/\.(?:\s+|$)/).filter(x => x && !/stays? normal$/.test(x)).join("; ");
+  return t.length <= max ? t : t.slice(0, t.lastIndexOf(" ", max)) + " …";
+}
+let showAll = false;
 function renderIncidents() {
   const t = $("incidents");
   const head = el("tr", {}, ...["Time", "Service", "What the chart did", "Agent said", "How it knew", "Sure", "Engineer", "Model tokens", "Time spent"].map(x => el("th", {text: x})));
-  const rows = S.incidents.map(i => el("tr", {class: "click", tabindex: "0", onclick: () => location.hash = "incident=" + i.id,
+  const rows = S.incidents.slice(0, showAll ? undefined : 12).map(i => el("tr", {class: "click", tabindex: "0", onclick: () => location.hash = "incident=" + i.id,
       onkeydown: e => { if (e.key === "Enter") location.hash = "incident=" + i.id; }},
     el("td", {class: "num", text: fmt.time(i.opened)}), el("td", {text: i.service}),
-    el("td", {text: (i.sentence || (i.status === "open" ? "still watching…" : "")).slice(0, 90)}),
+    el("td", {text: i.sentence ? moved(i.sentence) || "nothing moved" : i.status === "open" ? "still watching…" : ""}),
     el("td", {text: i.said || "–"}), el("td", {}, tierBadge(i.tier)),
     el("td", {class: "num", text: i.confidence == null ? "–" : fmt.pct(i.confidence)}),
     el("td", {class: i.status === "resolved" ? (i.correct ? "good" : "bad") : "muted", text: engineerText(i)}),
     el("td", {class: "num", text: (i.tokens || 0).toLocaleString("en-US")}), el("td", {class: "num", text: fmt.ms(i.ms)})));
   t.replaceChildren(el("thead", {}, head), el("tbody", {}, ...rows));
   if (!rows.length) t.append(el("tr", {}, el("td", {colspan: 9, text: "No incidents yet. Inject a fault above to make one."})));
+  const n = S.incidents.length;
+  $("more").replaceChildren(n > 12 ? el("button", {class: "link", text: showAll ? "Show the newest 12" : `Show all ${n}`,
+    onclick: () => { showAll = !showAll; renderIncidents(); }}) : "");
 }
 
 // ---------- Operations ----------
@@ -227,8 +253,10 @@ function renderOps() {
     el("div", {}, el("span", {class: "pill " + (o.meko_up ? "good" : "bad"), text: o.meko_up ? "up" : "down"}), " Meko (shared memory)"),
     el("div", {}, el("span", {class: "pill " + (L.errors ? "bad" : "good"), text: L.errors ? "failing" : "ok"}),
       ` Model: ${L.errors || 0} of ${L.calls || 0} calls failed`),
-    el("div", {}, el("span", {class: "pill " + (age != null && age < 60 ? "good" : "warn"), text: age != null && age < 60 ? "working" : "quiet"}),
-      " Agent loop: last step " + fmt.ago(age)));
+    ...(o.beats ? Object.entries(o.beats).map(([name, b]) => el("div", {}, el("span", {class: "pill " + (b.running ? "good" : "bad"), text: b.running ? "running" : "stopped"}),
+        ` ${name === "agents" ? "Agent loop" : name === "chaos" ? "Fault injector" : name}: last heartbeat ${fmt.ago(b.age_s)}`))
+      : [el("div", {}, el("span", {class: "pill " + (age != null && age < 60 ? "good" : "warn"), text: age != null && age < 60 ? "working" : "quiet"}),
+        " Agent loop: last step " + fmt.ago(age))]));
   const used = L.calls_today || 0, share = Math.min(1, used / (L.budget || 1));
   const budget = el("div", {class: "card"}, el("h3", {text: "Model budget today"}),
     el("div", {class: "num", text: `${used} of ${L.budget} model calls used`}),
@@ -266,11 +294,11 @@ function renderOps() {
       el("div", {class: "legend", text: "Model tokens per incident"}), c2,
       el("div", {class: "muted", text: T.map((t, i) => `${xl(i)}: ${Math.round(t.tokens).toLocaleString("en-US")}`).join(",  ") || "No confirmed incidents yet."})));
   $("ops").replaceChildren(el("div", {class: "grid"}, health, budget), el("div", {style: "height:12px"}), tiles, el("div", {style: "height:12px"}), trend);
-  requestAnimationFrame(() => {
+  {
     chart(c1, [{xs, ys: T.map(t => t.accuracy), color: "#257de0", name: "right"}, {xs, ys: T.map(t => t.from_memory), color: "#f47230", name: "memory"}],
       {fmt: fmt.pct, xfmt: xl, dots: true, top: 1});
     chart(c2, [{xs, ys: T.map(t => t.tokens), color: "#257de0"}], {fmt: v => Math.round(v).toLocaleString("en-US"), xfmt: xl, dots: true});
-  });
+  }
 }
 
 // ---------- The "Why" view ----------
@@ -298,6 +326,14 @@ function summary(inc, v) {
   if (inc.status === "unconfirmed") s += " Nobody confirmed it, so nothing was learned.";
   return s;
 }
+// The learner writes "... Then reused memory <uuid> (incident 3 on shop-a); promoted 1 to collective
+// memory (cause seen on 2 services)." Say it without ids; the trace keeps the raw text.
+const plainLearned = t => (t || "")
+  .replace(/reused memory \S+ \(incident (\d+) on ([^)]+)\)/, "reused what was learned from incident $1 on $2")
+  .replace(/saved new memory \S+?(?=[.;]|$)/, "saved this as a new memory")
+  .replace(/promoted (\d+) to collective memory \(cause seen on (\d+) services\)/,
+    (_, n, k) => `shared ${n === "1" ? "it" : n + " memories"} with every service (collective memory), because this cause is now confirmed on ${k} services`)
+  .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "a memory");
 function renderWhy(inc) {
   const v = inc.verdict, log = inc.log, [base, win] = splitRows(inc);
   const rows = base.concat(win), split = base.length ? base[base.length - 1].ts : null;
@@ -361,8 +397,7 @@ function renderWhy(inc) {
 
   const learner = log.filter(r => r.agent.startsWith("learner") && r.kind === "step");
   const learned = section(5, "What was learned",
-    learner.length ? el("ul", {}, ...learner.map(r => el("li", {text: r.output}))) : el("p", {class: "muted", text: "Nothing yet. Learning happens only after an engineer confirms."}),
-    inc.memory_id ? el("p", {class: "muted", text: "Memory id: " + inc.memory_id}) : null);
+    learner.length ? el("ul", {}, ...learner.map(r => el("li", {text: plainLearned(r.output)}))) : el("p", {class: "muted", text: "Nothing yet. Learning happens only after an engineer confirms."}));
 
   const PLAIN = {context_search: "searched memory and the runbook", memory_add: "saved a new memory",
     memory_promote: "shared memories with every service", conversation_create: "opened the incident's record",
@@ -388,6 +423,7 @@ function renderWhy(inc) {
     el("p", {class: "muted", text: `Opened ${new Date(inc.opened * 1000).toLocaleString()}. Status: ${st}.`}),
     el("p", {class: "lead", text: summary(inc, v)}),
     happened, remembered, decided, section(4, "What the engineer said", engineer), learned, steps);
+  redraw($("why"));
 }
 
 async function showWhy() {
@@ -397,11 +433,13 @@ async function showWhy() {
   const brief = S && S.incidents.find(i => i.id === +m[1]);
   const key = m[1] + ":" + (brief ? brief.status + brief.diagnosed : "");
   if (key === whyKey) return;            // only redraw when the incident changed
+  const fresh = whyKey.split(":")[0] !== m[1];
+  whyKey = key;                          // set before the fetch, so a second caller does not fetch too
   const r = await fetch("/api/incident?id=" + m[1]);
   const inc = await r.json();
   if (!r.ok) { $("why").replaceChildren(el("p", {}, el("a", {href: "#", text: "Back"})), el("p", {class: "bad", text: inc.message})); return; }
-  const fresh = whyKey.split(":")[0] !== m[1];
-  whyKey = key; renderWhy(inc);
+  if (whyKey !== key) return;            // the visitor moved on meanwhile
+  renderWhy(inc);
   if (fresh) scrollTo(0, 0);
 }
 
@@ -418,7 +456,7 @@ async function poll() {
     S = await r.json();
     if (!r.ok) throw new Error(S.message);
     if (!location.hash.startsWith("#incident=")) { renderServices(); renderIncidents(); renderOps(); }
-    showWhy();
+    showWhy(); fixSizes();
     $("status").textContent = "Updated " + fmt.time(S.now) + ". The page refreshes every 2 seconds.";
     $("status").className = "muted";
   } catch (e) {
