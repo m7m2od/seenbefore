@@ -177,10 +177,12 @@ def report(i):
     inc = incident(i)
     if not inc["report"]:
         raise Bad(404, "No audit report for this incident yet. It is written when an engineer confirms.")
+    # The report lives in the datapack the agents used for this incident; read it from their artifact_put row.
+    put = [json.loads(r["input"]).get("datapack_id") for r in inc["log"] if r["name"] == "artifact_put"]
     import meko
     with lock:
         a = meko.call("artifact_get", content_hash=inc["report"], conversation_id=inc["conversation"],
-                      datapack_id=datapack_id(), agent_id="dashboard")
+                      datapack_id=put[-1] if put and put[-1] else datapack_id(), agent_id="dashboard")
     return base64.b64decode(a["content_base64"])
 
 

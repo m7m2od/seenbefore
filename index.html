@@ -36,7 +36,7 @@ th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
 th { font-weight: 600; color: var(--muted); font-size: 13px; }
 table.dense td { padding: 4px 8px; font-size: 13px; line-height: 1.35; }
 table.dense td.num, table.dense td:nth-child(2) { white-space: nowrap; }
-table.dense td:nth-child(3) { min-width: 300px; }
+table.dense td:nth-child(3) { min-width: 260px; }
 button.link { background: none; color: var(--accent); padding: 6px 0; text-decoration: underline; }
 tr.click { cursor: pointer; } tr.click:hover { background: #f0f5fc; }
 .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
@@ -215,11 +215,11 @@ function renderServices() {
 
 // ---------- Incidents ----------
 function engineerText(i) {
-  if (i.status === "resolved") return i.correct ? "confirmed" : "corrected to " + (i.cause || "?");
+  if (i.status === "resolved") return i.correct ? "confirmed" : "corrected: " + (i.cause || "?");
   return {open: "waiting", diagnosed: "waiting", noise: "not needed (noise)", unconfirmed: "nobody answered"}[i.status] || i.status;
 }
 // Only the parts of the shape sentence that moved; cut at a word, never inside one.
-function moved(sentence, max = 80) {
+function moved(sentence, max = 70) {
   const t = (sentence || "").split(/\.(?:\s+|$)/).filter(x => x && !/stays? normal$/.test(x)).join("; ");
   return t.length <= max ? t : t.slice(0, t.lastIndexOf(" ", max)) + " …";
 }
