@@ -10,3 +10,6 @@ __pycache__/
 .venv/
 .env
 deploy/local.env
+
+# the owner's voice recordings and the narration script for the demo video
+video/
