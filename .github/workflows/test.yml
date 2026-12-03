@@ -1,0 +1,14 @@
+# On every push: the two tests that need no Meko server and no model key.
+name: test
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m py_compile *.py
+      - run: python test_shape.py       # hand-made shapes -> the codes we expect
+      - run: python test_watcher.py     # the 30 recorded faults through the real watcher: 30 found, 0 false alarms

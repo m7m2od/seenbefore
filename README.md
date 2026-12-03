@@ -170,9 +170,12 @@ Check the numbers. The recorded runs are in the repo: `shopa.db` and `shopb.db` 
 `live.db` (the live run, Run 5). Open them with `sqlite3`, or rebuild the page's numbers from them:
 
 ```
-python test_shape.py
+python test_shape.py                               # hand-made shapes -> the codes we expect
+python test_watcher.py                             # the 30 recorded faults through the real watcher; no Meko, no key
 python export.py                                   # measure*.db + shop*.db -> docs/replay.js (the page's numbers)
 ```
+
+GitHub runs the two tests on every push (`.github/workflows/test.yml`).
 
 Re-run the replay (it replaces `measure.db` and `measure-nomem.db`), or record fresh data first:
 
@@ -275,12 +278,13 @@ step. The Infriqa part (design review and operations views in Infriqa Studio) is
 - `load.py`: steady traffic and labeled faults, the answer key (64)
 - `shape.py`: metrics window -> codes, sentence, agreement score; no model (77)
 - `test_shape.py`: hand-made shapes and the codes we expect (35)
+- `test_watcher.py`: the recorded faults through the real watcher, Meko and model stubbed (46)
 - `agents.py`: watcher, investigator, learner, audit report (384)
 - `meko.py`: smallest Meko client over HTTP; logs every call (65)
 - `llm.py`: one model call with a daily budget; logs every call (51)
 - `store.py`: the SQLite log: incidents, log, chaos, beat (73)
 - `chaos.py`: live demo driver: traffic, faults, simulated engineer, safety limit (169)
-- `web.py`: dashboard API and static pages (336)
+- `web.py`: dashboard API and static pages (337)
 - `dashboard.html`: the live dashboard and the Why view (499)
 - `measure.py`: replays recorded data through the agents (152)
 - `eval.py`: runs 1-3: does Meko find the right past incident (97)
