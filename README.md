@@ -20,6 +20,18 @@ shop-b had never seen this fault. shop-a had, and on incident 2 the model got it
 the engineer corrected it. shop-b then reused that correction. (The engineer in this replay is a script, see
 "Limits".)
 
+## Where to find what
+
+| you want | look at |
+|---|---|
+| the problem and the idea | "The problem", "What it does" |
+| design | "How it works", "Architecture", "How Meko is used" |
+| build | "What it looks like", "Run it yourself", "Files"; the tests run on every push (Actions tab) |
+| deploy | live at http://23.95.192.170:8080/live ; how in "Deploy" |
+| operate | "Operations", "What running it on the server changed", "Measured on the server" |
+| what Infriqa did and what other tools did | "Built with Infriqa vs other tools" |
+| every run, with the guess made before it | `RESULTS.md` |
+
 ## The problem
 
 On-call engineers solve the same incident again and again. The fix from last time sits in someone's head or in an
@@ -35,6 +47,14 @@ old ticket. And what one service's team learned never reaches the team of the ne
 - Saves a fix as a memory only after a person confirms it; a cause confirmed on 2 services is shared with all.
 - Logs every step, Meko call and model call in SQLite, writes each agent's turn to a Meko conversation, and stores
   an audit report per incident.
+
+## What it looks like
+
+![The live dashboard: two services with live charts and a fault button each, health badges, the model budget, counts, and the incident list with cause, how it was found, the engineer's answer, tokens and time.](docs/dashboard.png)
+
+The live dashboard (3 Dec 2026). Click an incident to see why the agent said what it said:
+
+![The Why view of one incident: what happened on the charts, the memories the agent found with their match, what it decided and why, what the engineer said, what was learned, and every Meko call and model call in order.](docs/why.png)
 
 ## How it works
 
@@ -258,8 +278,34 @@ Measured on the server (3 Dec 2026; 1 CPU, shared with other services):
 
 ## Built with Infriqa vs other tools
 
-All code in this repo was written with Claude Code agents and reviewed by hand; the commit history shows each
-step. The Infriqa part (design review and operations views in Infriqa Studio) is described here once it is done.
+With Infriqa (3 Dec 2026):
+- **Studio, design from a goal.** We gave the Orchestrator the idea in one line. It drew a generic web app: Chat UI,
+  API Gateway, API Service, Database. Too general to build from.
+- **Studio, design from this repo.** We linked the repo and asked it to rebuild the architecture. Its draft had 6
+  parts: a "Traffic Load Simulator" and 5 "databases". The 5 databases are our recorded test data files. It missed
+  the two services, the agents, Meko, the model and the dashboard. We asked it to correct the draft 4 times. Three
+  times the answer was a server error (500, 502, "model service unavailable"). Once it asked which part to remove;
+  we answered, and nothing changed. So the diagram in this README is drawn by hand.
+- **Studio, readiness gate.** It gave the repo 70% (4 of 5 checks; the open one is Infriqa's own preview). The gate
+  is for Infriqa's managed hosting, which we did not use.
+- **AI Hub.** The running app is registered there as an external app with its live URL.
+- **AI Operations and AutoRoute.** We looked for our app there. They show nothing for it, because our model calls
+  go straight to OpenAI. We tried to create an Infriqa key to send them through Infriqa; the page answered with
+  error 500.
+
+With other tools:
+- **Code, tests, deploy script, write-up:** Claude Code agents. Every change was run and checked before its commit;
+  `RESULTS.md` has each run with the guess made before it.
+- **Memory, knowledge, conversations, reports:** Meko.
+- **Model:** OpenAI gpt-4.1-mini over plain HTTP, no SDK.
+- **Hosting:** one small Linux VM, systemd units, `deploy/deploy.sh`.
+- **Operations evidence:** our own Operations panel, `/healthz` and SQLite log; the numbers in "Operations" and
+  "Deploy" come from them.
+- **Tests on every push:** GitHub Actions. **Write-up page:** GitHub Pages.
+
+![Infriqa Studio's architecture draft from this repo: one "Traffic Load Simulator" component reading from five "Database" nodes named Incidents, Shop A, Shop B, Measurement and Measurement No Memory.](docs/infriqa-draft.jpg)
+
+Infriqa Studio's draft from this repo (3 Dec 2026).
 
 ## Limits
 
@@ -293,4 +339,4 @@ step. The Infriqa part (design review and operations views in Infriqa Studio) is
 - `RESULTS.md`: every run, with the guess made before it (367)
 - `deploy/`: 6 systemd units (20-23 lines each), `seenbefore.slice` and `deploy.sh` (65)
 - `docs/`: the write-up page `index.html` (539), its data `replay.js` (2, built by `export.py`), `architecture.svg`
-  (103)
+  (103), and three screenshots
