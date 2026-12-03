@@ -15,7 +15,7 @@ LEAD = 5                    # the shape window starts this many seconds before o
 MIN_BASE = 10               # fewest normal seconds we compare against (faults can be only 40 s apart)
 RECOVER = 10                # after an incident ends, ignore this many seconds of recovery rows
 GIVE_UP = 600               # nobody confirmed in 10 minutes -> unconfirmed, learn nothing
-SIMILAR = 0.6               # best match at or above this -> "similar" tier (see RESULTS.md run 4)
+SIMILAR = 0.8               # best match at or above this -> "similar" tier (see RESULTS.md run 4)
 MEMORY = os.environ.get("MEMORY", "1") != "0"   # MEMORY=0: ignore memory, learn nothing (baseline run)
 RUNBOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "runbook.md")
 CAUSES = re.findall(r"^## (.+)$", open(RUNBOOK).read(), re.M)   # the closed list of causes
