@@ -116,9 +116,19 @@ without memory 20/30 correct, 30 LLM calls.
 | c. first on shop-b, learned on shop-a | 5 | 5 | 3 | 2 | not measured |
 | d. later repeats on shop-b | 10 | 10 | 6 | 4 | not measured |
 | all | 30 | 25 | 13 | 17 | 0 (17 failed) |
+| after the fallback fix (below): b / d | 10 / 10 | 9 / 9 | 4 / 6 | 6 / 4 | |
+| after the fallback fix: all | 30 | 23 | 13 | 17 | 0 (17 failed) |
 
 - Tier exact: 13 of 30, right 13/13, no model call, about 60-170 ms (the Meko calls only).
 - Fallback: the best candidate was right 12/12 when a memory of the right cause existed; 0/5 when none did (group a).
+- After the fallback fix (the fallback uses a memory only if match >= 0.8, else says "unknown"; runbook with
+  "On the charts:" lines, see 4b): 23/30. The 5 group-a verdicts are now "unknown" instead of 4 wrong guesses.
+  Two right answers became "unknown": 27 (match 0.75) and 13. Wrong causes given: 0. Guessed before: 23/30.
+- Surprise in that re-run: for incident 13 Meko's 5 memory hits held no "Bad release" memory at all (best
+  match 0.43), while the first run had one at 0.64. Same data, same codes. Memory hits are capped at 5 and
+  their order is not stable across runs. Its codes carry `mem:down` left over from the memory leak before it.
+- Meko's own estimate after the runbook change: 415800 tokens sent, 6% saved (was 246800 and 43%): more
+  runbook sections now match, and Meko counts 1000 tokens per section.
 - Memory: 17 memories written, 13 reused (no duplicate written), 9 promote calls (from the first shop-b
   confirmation of each cause on). Meko context_search: 30 calls, median 73 ms, worst 162 ms.
 - Without memory (MEMORY=0): 0/30 correct; all 30 needed the model (30 failed calls), so this baseline is

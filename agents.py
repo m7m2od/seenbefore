@@ -183,13 +183,14 @@ def investigate(inc):
             v["fix"] = used["fix"] if used else FIXES.get(v["cause"], "")
         except Exception:                       # one attempt only; the error itself is in the log
             wanted, tier = tier, "fallback"
-            v = {"verdict": "seen_before" if best else "new", "memory": best and best["id"],
-                 "cause": best["cause"] if best else "unknown", "fix": best["fix"] if best else "",
-                 "confidence": best["match"] if best else 0.0,
+            close = best if best and best["match"] >= SIMILAR else None   # never guess from a weak match
+            v = {"verdict": "seen_before" if close else "new", "memory": close and close["id"],
+                 "cause": close["cause"] if close else "unknown", "fix": close["fix"] if close else "",
+                 "confidence": close["match"] if close else 0.0,
                  "reason": f"The model was unavailable, so this is not a checked answer (tier {wanted} needed the model). "
-                           + (f"Closest past incident: incident {best['incident']} on {best['service']} "
-                              f"({best['match']:.0%} same shape), confirmed as {best['cause']}." if best
-                              else "Nothing similar is in memory, so the cause is unknown.")}
+                           + (f"Closest past incident: incident {close['incident']} on {close['service']} "
+                              f"({close['match']:.0%} same shape), confirmed as {close['cause']}." if close
+                              else "Nothing close enough is in memory, so the cause is unknown.")}
     v["tier"] = tier
     v["candidates"] = [{k: c[k] for k in ("id", "match", "cause", "service", "incident", "collective", "text")}
                        for c in cands[:5]]
