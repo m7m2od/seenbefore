@@ -1,0 +1,123 @@
+"""Demo web app with faults we can switch on. Saves 1-second metrics to SQLite.
+
+Routes: /home (cheap), /login (uses a small "database" pool), /checkout.
+Faults:  POST /fault?name=slow_db&strength=0.3   (strength 0 turns it off)
+"""
+import http.server, json, os, random, sqlite3, subprocess, threading, time
+from urllib.parse import urlparse, parse_qs
+
+DB = os.environ.get("DB", "metrics.db")
+faults = {}                      # name -> strength, e.g. {"slow_db": 0.3}
+leak = []                        # memory_leak fault grows this list
+pool = threading.Semaphore(4)    # pretend database connection pool
+lock = threading.Lock()
+requests_this_second = []        # (latency_ms, status)
+
+
+def handle(route):
+    """Do pretend work for one request and return the HTTP status."""
+    if "cpu_hog" in faults:                                   # busy CPU, seconds per request
+        t = time.perf_counter()
+        while time.perf_counter() - t < faults["cpu_hog"]:
+            pass
+    if "memory_leak" in faults:                               # bytes kept per request
+        leak.append(bytearray(int(faults["memory_leak"])))
+    if route == "/login":
+        if not pool.acquire(timeout=0.5):
+            return 503                                        # no free connection
+        try:
+            time.sleep(faults.get("slow_db", 0.01))           # query time
+            time.sleep(faults.get("pool_hog", 0))             # connection held too long
+        finally:
+            pool.release()
+    if route == "/checkout" and random.random() < faults.get("error_burst", 0):
+        return 500
+    return 200
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        url = urlparse(self.path)
+        if url.path == "/metrics":
+            n = int(parse_qs(url.query).get("n", ["300"])[0])
+            return self.reply(200, read_metrics(n))
+        if url.path not in ("/home", "/login", "/checkout"):
+            return self.reply(404, {"error": "no such route"})
+        t = time.perf_counter()
+        status = handle(url.path)
+        with lock:
+            requests_this_second.append(((time.perf_counter() - t) * 1000, status))
+        self.reply(status, {"ok": status == 200})
+
+    def do_POST(self):
+        url = urlparse(self.path)
+        if url.path != "/fault":
+            return self.reply(404, {"error": "no such route"})
+        q = parse_qs(url.query)
+        name, strength = q["name"][0], float(q.get("strength", ["0"])[0])
+        if strength > 0:
+            faults[name] = strength
+        else:
+            faults.pop(name, None)
+            if name == "memory_leak":
+                leak.clear()
+        self.reply(200, {"faults": faults})
+
+    def reply(self, status, body):
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *args):  # keep the terminal quiet
+        pass
+
+
+def rss_mb():
+    """Current memory of this process, in MB (ps works on macOS and Linux)."""
+    out = subprocess.run(["ps", "-o", "rss=", "-p", str(os.getpid())], capture_output=True, text=True)
+    return int(out.stdout.strip()) / 1024
+
+
+def record():
+    """Every second: summarize the requests of the last second into one row."""
+    db = sqlite3.connect(DB)
+    last_cpu = sum(os.times()[:2])
+    while True:
+        time.sleep(1)
+        with lock:
+            reqs = requests_this_second[:]
+            requests_this_second.clear()
+        cpu = sum(os.times()[:2])
+        lat = sorted(r[0] for r in reqs)
+        p95 = lat[int(len(lat) * 0.95)] if lat else 0.0
+        err = sum(r[1] >= 500 for r in reqs) / len(reqs) if reqs else 0.0
+        db.execute("INSERT INTO metrics VALUES (?,?,?,?,?,?)",
+                   (time.time(), len(reqs), p95, err, (cpu - last_cpu) * 100, rss_mb()))
+        db.commit()
+        last_cpu = cpu
+
+
+def read_metrics(n):
+    db = sqlite3.connect(DB)
+    rows = db.execute("SELECT * FROM metrics ORDER BY ts DESC LIMIT ?", (n,)).fetchall()
+    cols = ["ts", "rps", "p95", "err", "cpu", "mem"]
+    return [dict(zip(cols, r)) for r in reversed(rows)]
+
+
+def init_db():
+    db = sqlite3.connect(DB)
+    db.execute("PRAGMA journal_mode=WAL")
+    db.execute("CREATE TABLE IF NOT EXISTS metrics (ts REAL, rps INT, p95 REAL, err REAL, cpu REAL, mem REAL)")
+    db.execute("CREATE TABLE IF NOT EXISTS incidents (start REAL, end REAL, fault TEXT, strength REAL)")
+    db.commit()
+
+
+if __name__ == "__main__":
+    init_db()
+    threading.Thread(target=record, daemon=True).start()
+    port = int(os.environ.get("PORT", "8080"))
+    print(f"app on :{port}, metrics in {DB}")
+    http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
