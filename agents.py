@@ -6,10 +6,11 @@
   python agents.py      # poll every service in env SERVICES every 5 s
 """
 import base64, json, os, re, sys, time, urllib.request
+from statistics import mean
 import llm, meko, store
-from shape import agreement, sentence, shape_words
+from shape import METRICS, NAMES, agreement, sentence, shape_words
 
-WINDOW, BASELINE = 20, 60   # compare the last 20 s with the 60 s before them
+WINDOW, BASELINE = 20, 60   # the baseline is the 60 s before the last 20 s
 DIAGNOSE_AFTER = 20         # seconds after opening before we describe the shape (see RESULTS.md run 4)
 LEAD = 5                    # the shape window starts this many seconds before opening
 MIN_BASE = 10               # fewest normal seconds we compare against (faults can be only 40 s apart)
@@ -58,6 +59,13 @@ def restore(service):
     return {"strikes": 0, "incident": live and live[0], "clean_from": (last or 0) + RECOVER}
 
 
+def up(base, rows):
+    """Average rows into one row; return its codes that say "up" against the baseline, e.g. ["p95:up:10x:spike:<10s"].
+    Mean, not median: errors come in bursts, and a median missed a weak error fault (1 of 30 recorded)."""
+    one = {m: mean(r[m] for r in rows) for m in METRICS}
+    return [c for c in shape_words(base, [one]).split() if ":up:" in c]
+
+
 def tick(service, rows, now):
     """One poll of one service. rows: recent metric rows, oldest first, 1 per second. now: the clock."""
     s = watch.get(service) or watch.setdefault(service, restore(service))
@@ -84,15 +92,18 @@ def tick(service, rows, now):
     win = [r for r in clean if r["ts"] >= now - WINDOW]
     if len(base) < MIN_BASE or len(win) < WINDOW // 2:
         return                                  # not enough clean data yet
-    codes = shape_words(base, win)
-    moved = any(not c.endswith(":flat") for c in codes.split())
-    s["strikes"] = s["strikes"] + 1 if moved else 0
+    # Only what happens NOW counts, and only a metric going UP. The whole 20 s shape kept a 3-5 s blip (shared CPU)
+    # in view for 4 polls, and after a restart latency going DOWN opened incidents: 10 false alarms in the
+    # server's first hour. Lower latency, fewer errors, less CPU, memory or waiting is never an incident.
+    ups = up(base, win[-5:])                    # the newest 5 s as one row
+    s["strikes"] = s["strikes"] + 1 if ups else 0
     if s["strikes"] >= 2:                       # abnormal on 2 polls in a row
         cur = store.db().execute("INSERT INTO incidents (service, opened, status, rows) VALUES (?,?,?,?)",
                                  (service, now, "open", json.dumps({"baseline": base})))
         store.db().commit()
         s["incident"] = cur.lastrowid           # set before calling Meko, so a Meko error cannot open it twice
-        trace(service, s["incident"], f"Metrics left their normal range on 2 checks in a row: {sentence(codes)}")
+        trace(service, s["incident"], "Metrics left their normal range on 2 checks in a row: "
+              + ", ".join(f"{NAMES[c.split(':')[0]]} is up {c.split(':')[2]}" for c in ups) + ".")
 
 
 def trace(service, iid, why):
@@ -104,18 +115,22 @@ def trace(service, iid, why):
 
 
 def diagnose(inc, rows, now):
-    """Describe the incident's shape against the frozen baseline, then investigate (or call it noise)."""
+    """Describe the incident's shape against the frozen baseline, then investigate. Noise when every metric is
+    flat, or when the change is already over (the newest 10 s, averaged, show no metric up): no model call."""
     base = json.loads(inc["rows"])["baseline"]
     win = [r for r in rows if r["ts"] >= inc["opened"] - LEAD]
     codes = shape_words(base, win)
     text = sentence(codes)
     store.update(inc["id"], rows={"baseline": base, "window": win}, codes=codes, sentence=text)
     agent = f"watcher:{inc['service']}"
-    if all(c.endswith(":flat") for c in codes.split()):
+    flat = all(c.endswith(":flat") for c in codes.split())
+    if flat or not up(base, win[-10:]):
+        why = "every metric is back to normal" if flat else "the change lasted a few seconds and is over"
         store.update(inc["id"], status="noise", resolved=now)
-        store.step(inc["conversation"], agent, "noise", "Looked again after 20 s: every metric is back to normal. Noise.")
-        turn(inc, agent, f"{len(win)} s of metrics", "noise", ["Compare the window with the normal baseline."],
-             "Every metric is normal again, so this was noise.")
+        store.step(inc["conversation"], agent, "noise", f"Looked again after 20 s: {why}. Noise.")
+        turn(inc, agent, f"{len(win)} s of metrics", "noise",
+             ["Compare the window with the normal baseline.", "Check if any metric is still up in the newest 10 s."],
+             f"Codes: {codes}. So this was noise: {why}.")
         return
     store.step(inc["conversation"], agent, "shape", text)
     turn(inc, agent, f"{len(win)} s of metrics vs {len(base)} s normal before", text,

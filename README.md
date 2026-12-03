@@ -44,10 +44,12 @@ service -> watcher -> investigator -> engineer -> learner -> Meko
                       model if needed  the cause   audit report (artifact)
 ```
 
-- **Watcher** (`agents.py: tick`, plain code): every 5 s it compares the last 20 s of each service with the 60 s
-  before. Abnormal on 2 polls in a row -> opens an incident and its Meko conversation. 20 s later `diagnose` turns
+- **Watcher** (`agents.py: tick`, plain code): every 5 s it averages the newest 5 s of each service into one row
+  and compares it with a normal baseline (the 60 s before the last 20 s). Some metric up on 2 polls in a row ->
+  opens an incident and its Meko conversation; a metric going down never opens one. 20 s later `diagnose` turns
   the window into codes (`shape.py: shape_words`), e.g. `p95:up:10x:step:10s err:flat ...`, and a sentence
-  (`shape.py: sentence`), because Meko's search reads English.
+  (`shape.py: sentence`), because Meko's search reads English. If no metric is up in the newest 10 s by then, the
+  change is over: noise, no model call.
 - **Investigator** (`agents.py: investigate`): one `context_search`. Each memory hit is scored by
   `shape.py: agreement` (match 1.0 = same shape on all 5 metrics). Three tiers:
   - `exact`: match 1.0, one cause -> reuse it. No model call.
