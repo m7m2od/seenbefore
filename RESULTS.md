@@ -254,7 +254,7 @@ call failed, the second worked. It is kept in `live-aborted.db`, not counted.)
 
 | | result |
 |---|---|
-| faults | 20 (shop-a 11, shop-b 9; every fault came from the schedule) |
+| faults | 20 (shop-a 10, shop-b 10; every fault came from the schedule) |
 | detected | 20/20, delay median 11 s, worst 15 s |
 | false alarms (noise or no fault) | 0 |
 | verdict right | 20/20, all 20 confirmed by the simulated engineer |
