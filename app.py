@@ -3,12 +3,13 @@
 Routes: /home (cheap), /login (uses a small "database" pool), /checkout.
 Faults:  POST /fault?name=slow_db&strength=0.3   (strength 0 turns it off)
 """
-import http.server, json, os, random, sqlite3, subprocess, threading, time
+import http.server, json, mmap, os, random, sqlite3, subprocess, threading, time
 from urllib.parse import urlparse, parse_qs
 
 DB = os.environ.get("DB", "metrics.db")
 faults = {}                      # name -> strength, e.g. {"slow_db": 0.3}
-leak = []                        # memory_leak fault grows this list
+leak = []                        # memory_leak fault grows this list. mmap blocks, because freed bytearrays
+                                 # stay in the process: the next leak would not show on the chart (run 5)
 LEAK_MAX = 100e6                 # stop the leak here: a 150 s fault would otherwise take about 1 GB
 leaked = 0                       # bytes in `leak`
 POOL = 4
@@ -25,8 +26,11 @@ def handle(route):
             pass
     global leaked
     if "memory_leak" in faults and leaked < LEAK_MAX:         # bytes kept per request
-        leak.append(bytearray(int(faults["memory_leak"])))
-        leaked += int(faults["memory_leak"])
+        size = int(faults["memory_leak"])
+        block = mmap.mmap(-1, size)
+        block.write(bytes(size))                              # touch the pages so they count as used memory
+        leak.append(block)
+        leaked += size
     wait = 0.0
     if route == "/login":
         t = time.perf_counter()
@@ -85,6 +89,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         else:
             faults.pop(name, None)
             if name == "memory_leak":
+                for block in leak:
+                    block.close()                             # gives the memory back to the system
                 leak.clear()
                 leaked = 0
         self.reply(200, {"faults": faults})
