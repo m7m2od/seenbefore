@@ -1,0 +1,20 @@
+[Unit]
+Description=Meko context server (seenbefore), 127.0.0.1:7777
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=seenbefore
+Group=seenbefore
+Slice=seenbefore.slice
+Environment=HOME=/opt/seenbefore
+WorkingDirectory=/opt/seenbefore
+ExecStart=/opt/seenbefore/.local/share/meko/app/current/bin/meko serve --port 7777
+Restart=on-failure
+RestartSec=5
+Nice=10
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

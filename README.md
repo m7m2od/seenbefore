@@ -4,8 +4,8 @@ Charts that remember: when a service's metrics move in a strange way, an agent f
 same shape in Meko and says what fixed it. Every fix an engineer confirms makes the next diagnosis faster, on any
 service.
 
-Write-up: PAGE_URL · Live dashboard: LIVE_URL · Video: VIDEO_URL · Screenshots: [dashboard](docs/dashboard.png),
-[the Why view](docs/why.png)
+Write-up with a replay of 6 recorded incidents: https://m7m2od.github.io/seenbefore/ · Live dashboard (simulated
+faults on a small server, running now): http://23.95.192.170:8080/live
 
 One real verdict (Run 6 replay, incident 17, logged in `measure.db`):
 
@@ -204,23 +204,37 @@ When something is wrong, look first at the Health badges (or `/healthz`), then a
 
 ## Deploy
 
-`deploy/` holds five systemd units and `deploy.sh`:
+`deploy/` holds six systemd units, the slice they run in, and `deploy.sh`:
 - Units: `seenbefore-shop-a` and `-shop-b` (`app.py` on 127.0.0.1:8081 and :8082), `-agents`, `-chaos` (a fault
   every 900 s, engineer waits 45 s), `-web` (`web.py` on 0.0.0.0:8080 with `PUBLIC=1`: read-only, visitors can
-  inject faults but not confirm). Meko (unit `seenbefore-meko`, not in `deploy/`) is on 127.0.0.1:7777. Only 8080
-  is public.
+  inject faults but not confirm), and `-meko` (Meko on 127.0.0.1:7777). Only 8080 is public.
 - All run as user `seenbefore` in `seenbefore.slice`, with `Restart=always`, `Nice=10`, `NoNewPrivileges`,
   `ProtectSystem=strict` and write access only to `/opt/seenbefore`. `LLM_DAILY_MAX=300`.
+- `seenbefore.slice` caps the whole project (memory 560 MB, 70% of one CPU, low CPU weight), because the server
+  is shared: whatever a fault does, the server's other services keep their share.
 - `deploy.sh` copies the committed code (`git archive HEAD`, not the working tree) to `/opt/seenbefore/app`; data
   stays in `/opt/seenbefore/data`. It copies `.env` (mode 600) and the units, then restarts our units one by one,
-  45 s apart. After each restart it checks the VM's other services, free memory, load and DNS, and stops our units
-  if the VM looks unwell. Meko is not restarted.
+  45 s apart. After each restart it checks free memory and load, plus any neighbour services named in
+  `deploy/local.env` (not in git), and stops our units if the server looks unwell. Meko is not restarted.
+- One-time setup that `deploy.sh` does not do: the user `seenbefore` with home `/opt/seenbefore`, Meko installed
+  for that user, and the firewall rule for port 8080.
 
-DEPLOY_FACTS
+Measured on the server (3 Dec 2026; 1 CPU, shared with other services):
+
+| what | number | how we know |
+|---|---|---|
+| CPU, no fault running | about 18% of one CPU for everything (each shop 5.5%, traffic 5.8%, Meko 0.1%) | cgroup `cpu.stat`, 20 s apart |
+| memory, no fault running | 286 MB (Meko 182 MB, each shop about 22 MB) | cgroup `memory.current` |
+| peak during faults | 50% CPU, 427 MB | same, sampled during 6 injected faults |
+| dashboard viewers | 1 or 3 pages polling: the shops' latency does not change (2.3% of seconds above 15 ms, same as with nobody) | a script polling `/api/state` every 2 s from outside, 90 s per case |
+| faults found | 7 of 7, 11 to 30 s after the fault started | `chaos` and `incidents` tables |
+| model cost | 10 calls, $0.006 | `log` table |
+| false alarms in the first hour | 10: 5 closed as noise 20 s later with no model call, 5 reached the model (4 while the services were starting, 1 short latency blip) | `incidents` table |
 
 ## Built with Infriqa vs other tools
 
-INFRIQA_SECTION
+All code in this repo was written with Claude Code agents and reviewed by hand; the commit history shows each
+step. The Infriqa part (design review and operations views in Infriqa Studio) is described here once it is done.
 
 ## Limits
 
@@ -245,12 +259,12 @@ INFRIQA_SECTION
 - `store.py`: the SQLite log: incidents, log, chaos, beat (71)
 - `chaos.py`: live demo driver: traffic, faults, simulated engineer, safety limit (164)
 - `web.py`: dashboard API and static pages (334)
-- `dashboard.html`: the live dashboard and the Why view (475)
+- `dashboard.html`: the live dashboard and the Why view (499)
 - `measure.py`: replays recorded data through the agents (152)
 - `eval.py`: runs 1-3: does Meko find the right past incident (97)
 - `export.py`: builds `docs/replay.js` from the logged runs (124)
 - `runbook.md`: 8 causes with how they look on the charts, symptoms and fix (51)
 - `RESULTS.md`: every run, with the guess made before it (301)
-- `deploy/`: 5 systemd units (21-23 each) and `deploy.sh` (55)
+- `deploy/`: 6 systemd units (20-23 lines each), `seenbefore.slice` and `deploy.sh` (65)
 - `docs/`: the write-up page `index.html` (539), its data `replay.js` (2, built by `export.py`), `architecture.svg`
   (103)

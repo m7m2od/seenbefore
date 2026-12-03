@@ -180,7 +180,7 @@ Checked by re-running `measure.py` (11 s): 30/30 detected, 13 exact (13/13 right
 Guess before (Claude, written before run 4): with memory 26/30 correct, about 8 LLM calls; without memory
 20/30 correct, 30 LLM calls.
 
-Same data and commands as run 4 (`measure.py`, then `MEMORY=0 measure.py`), agents.py as of commit 812e34e,
+Same data and commands as run 4 (`measure.py`, then `MEMORY=0 measure.py`), agents.py as of commit 7067697,
 runbook with the "On the charts:" lines. gpt-4.1-mini, temperature 0. All 47 model calls succeeded.
 Watcher: 30/30 detected, delay median 9 s, worst 14 s, the same 2 alarms when the load generator stops.
 
@@ -289,7 +289,7 @@ is easy; it does not test the "Slow external service" confusion of run 6. 20/20 
 
 Wrong in this run (found by reading the Meko trace, not by the numbers): incident 5 (pool_hog, tier new) had
 the right cause, but the model named a Memory leak memory as "seen before", so the fix shown was the memory
-leak's fix. Fixed after the run (commit efa5a80): a memory counts only if its cause is the verdict's cause.
+leak's fix. Fixed after the run (commit e503391): a memory counts only if its cause is the verdict's cause.
 
 Changes the live run needed (all in agents.py, app.py, chaos.py; see the commits):
 - Start-up false alarm: right after start the baseline held seconds with no traffic (latency 0), so

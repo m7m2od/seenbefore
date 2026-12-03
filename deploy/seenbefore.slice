@@ -1,0 +1,8 @@
+[Unit]
+Description=seenbefore project (capped so it cannot starve the box's other services)
+
+[Slice]
+MemoryHigh=480M
+MemoryMax=560M
+CPUQuota=70%
+CPUWeight=20
