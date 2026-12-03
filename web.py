@@ -250,9 +250,11 @@ def loop_health(db):
 
 
 def healthz():
+    """ok only when Meko, every service and every loop answer. (It used to say ok: true with everything down.)"""
     with ro() as db:
-        loops = loop_health(db)
-    return {"ok": True, "meko": meko_up(), "services": {n: metrics(u) is not None for n, u in SERVICES.items()}, **loops}
+        h = {"meko": meko_up(), "services": {n: metrics(u) is not None for n, u in SERVICES.items()}, **loop_health(db)}
+    ok = h["meko"] and all(h["services"].values()) and all(b["running"] for b in (h["beats"] or {}).values())
+    return {"ok": ok, **h}
 
 
 class Handler(http.server.BaseHTTPRequestHandler):

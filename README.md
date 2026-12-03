@@ -213,7 +213,9 @@ that gives Run 4's numbers: 23/30 right, 13 from memory, 0 wrong causes.
 
 The dashboard's Operations panel (the page reads `/api/state` every 2 s; Meko's counts are cached 5 minutes):
 - **Health**: each service up or down, Meko up or down, failed model calls, and the heartbeat of the agent loop and
-  the fault injector (older than 30 s = stopped). `GET /healthz` returns the same as JSON.
+  the fault injector (older than 30 s = stopped). `GET /healthz` returns the same as JSON, with `ok: false` when
+  any of them is down. A GitHub Action (`.github/workflows/health.yml`) reads it every 6 hours and fails if it is
+  not ok, so a dead demo shows up as a red run and an email.
 - **Model budget**: model calls today against `LLM_DAILY_MAX` (500 by default, 300 on the server). Past it, the
   investigator does not call the model: it uses the closest memory if its match is at least 0.8, else says
   "unknown".
@@ -330,7 +332,7 @@ Infriqa Studio's draft from this repo (3 Dec 2026).
 - `llm.py`: one model call with a daily budget; logs every call (51)
 - `store.py`: the SQLite log: incidents, log, chaos, beat (73)
 - `chaos.py`: live demo driver: traffic, faults, simulated engineer, safety limit (169)
-- `web.py`: dashboard API and static pages (337)
+- `web.py`: dashboard API and static pages (339)
 - `dashboard.html`: the live dashboard and the Why view (499)
 - `measure.py`: replays recorded data through the agents (152)
 - `eval.py`: runs 1-3: does Meko find the right past incident (97)

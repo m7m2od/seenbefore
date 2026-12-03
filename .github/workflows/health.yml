@@ -1,0 +1,12 @@
+# Every 6 hours: is the live demo healthy? /healthz says ok only when Meko, both services and both loops answer.
+# A failed run shows red in the Actions tab and GitHub emails the repo owner.
+name: health
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -fsS -m 20 http://23.95.192.170:8080/healthz | tee health.json && grep -q '"ok": true' health.json
