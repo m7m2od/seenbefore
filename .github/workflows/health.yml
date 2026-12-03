@@ -9,4 +9,6 @@ jobs:
   health:
     runs-on: ubuntu-latest
     steps:
-      - run: curl -fsS -m 20 http://23.95.192.170:8080/healthz | tee health.json && grep -q '"ok": true' health.json
+      - run: |
+          curl -fsS -m 20 http://23.95.192.170:8080/healthz | tee health.json
+          grep -q '"ok": true' health.json
