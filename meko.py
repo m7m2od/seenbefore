@@ -1,8 +1,9 @@
-"""Smallest Meko client: call any Meko MCP tool over HTTP. Every call is logged by the caller.
+"""Smallest Meko client: call any Meko MCP tool over HTTP. Every call writes one row to our log.
 
   meko.call("memory_search", datapack_id=..., query="latency goes up ...")
 """
-import json, os, subprocess, urllib.request
+import json, os, subprocess, time, urllib.request
+import store
 
 URL = os.environ.get("MEKO_URL", "http://127.0.0.1:7777/mcp")
 TOKEN = os.environ.get("MEKO_TOKEN") or subprocess.run(
@@ -14,7 +15,20 @@ class MekoError(Exception):
 
 
 def call(tool, **args):
-    """Run one Meko tool. Returns its JSON reply as a dict."""
+    """Run one Meko tool. Returns its JSON reply. Logs input, output, ms and ok, also on failure."""
+    t = time.perf_counter()
+    try:
+        data = _call(tool, args)
+    except Exception as e:
+        store.log(args.get("conversation_id"), args.get("agent_id"), "meko", tool, args, repr(e),
+                  (time.perf_counter() - t) * 1000, ok=0)
+        raise
+    store.log(args.get("conversation_id"), args.get("agent_id"), "meko", tool, args, data,
+              (time.perf_counter() - t) * 1000)
+    return data
+
+
+def _call(tool, args):
     body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": args}}
     req = urllib.request.Request(URL, json.dumps(body).encode(), method="POST", headers={
         "Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json",
