@@ -28,19 +28,19 @@ ANSWERS = {
 }
 
 
-def traffic(rate):
-    """One worker: about `rate` requests per second, forever."""
+def traffic(rate, app=APP):
+    """One worker: about `rate` requests per second to `app`, forever."""
     while True:
         try:
-            urllib.request.urlopen(APP + random.choice(ROUTES), timeout=5).read()
+            urllib.request.urlopen(app + random.choice(ROUTES), timeout=5).read()
         except Exception:
             pass                    # 500/503 are expected during faults
         time.sleep(random.expovariate(rate))
 
 
-def set_fault(name, strength):
-    req = urllib.request.Request(f"{APP}/fault?name={name}&strength={strength}", method="POST")
-    urllib.request.urlopen(req).read()
+def set_fault(name, strength, app=APP):
+    req = urllib.request.Request(f"{app}/fault?name={name}&strength={strength}", method="POST")
+    urllib.request.urlopen(req, timeout=5).read()
 
 
 if __name__ == "__main__":

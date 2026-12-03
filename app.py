@@ -9,6 +9,8 @@ from urllib.parse import urlparse, parse_qs
 DB = os.environ.get("DB", "metrics.db")
 faults = {}                      # name -> strength, e.g. {"slow_db": 0.3}
 leak = []                        # memory_leak fault grows this list
+LEAK_MAX = 100e6                 # stop the leak here: a 150 s fault would otherwise take about 1 GB
+leaked = 0                       # bytes in `leak`
 POOL = 4
 pool = threading.Semaphore(POOL) # pretend database connection pool
 lock = threading.Lock()
@@ -21,8 +23,10 @@ def handle(route):
         t = time.perf_counter()
         while time.perf_counter() - t < faults["cpu_hog"]:
             pass
-    if "memory_leak" in faults:                               # bytes kept per request
+    global leaked
+    if "memory_leak" in faults and leaked < LEAK_MAX:         # bytes kept per request
         leak.append(bytearray(int(faults["memory_leak"])))
+        leaked += int(faults["memory_leak"])
     wait = 0.0
     if route == "/login":
         t = time.perf_counter()
@@ -70,6 +74,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.reply(status, {"ok": status == 200})
 
     def do_POST(self):
+        global leaked
         url = urlparse(self.path)
         if url.path != "/fault":
             return self.reply(404, {"error": "no such route"})
@@ -81,6 +86,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             faults.pop(name, None)
             if name == "memory_leak":
                 leak.clear()
+                leaked = 0
         self.reply(200, {"faults": faults})
 
     def reply(self, status, body):
@@ -103,8 +109,9 @@ def rss_mb():
 
 def record():
     """Every second: summarize the requests of the last second into one row."""
-    db = sqlite3.connect(DB)
+    db = sqlite3.connect(DB, timeout=30)
     last_cpu = sum(os.times()[:2])
+    n = 0
     while True:
         time.sleep(1)
         with lock:
@@ -118,11 +125,14 @@ def record():
         db.execute("INSERT INTO metrics VALUES (?,?,?,?,?,?,?)",
                    (time.time(), len(reqs), p95, err, (cpu - last_cpu) * 100, rss_mb(), dbwait))
         db.commit()
-        last_cpu = cpu
+        last_cpu, n = cpu, n + 1
+        if n % 600 == 0:                                      # every 10 minutes: keep only the last 24 h
+            db.execute("DELETE FROM metrics WHERE ts < ?", (time.time() - 86400,))
+            db.commit()
 
 
 def read_metrics(n):
-    db = sqlite3.connect(DB)
+    db = sqlite3.connect(DB, timeout=30)
     rows = db.execute("SELECT * FROM metrics ORDER BY ts DESC LIMIT ?", (n,)).fetchall()
     cols = ["ts", "rps", "p95", "err", "cpu", "mem", "dbwait"]
     return [dict(zip(cols, r)) for r in reversed(rows)]
