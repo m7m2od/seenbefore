@@ -36,7 +36,9 @@ def runbook():
 
 
 def ro():
-    db = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+    """A read-only connection. (mode=ro cannot open a WAL file whose -shm file is missing, so use query_only.)"""
+    db = sqlite3.connect(DB)
+    db.execute("PRAGMA query_only=1")
     db.row_factory = sqlite3.Row
     return db
 

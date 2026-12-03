@@ -135,6 +135,7 @@ function chart(cv, series, o) {
     for (const s of series) {
       g.lineWidth = 2; g.lineJoin = "round";
       for (let i = 1; i < s.xs.length; i++) {
+        if (s.xs[i] - s.xs[i - 1] > 3) continue;     // no line across missing seconds
         g.strokeStyle = o.split != null && s.xs[i] <= o.split ? "#aab1bb" : s.color;
         g.beginPath(); g.moveTo(X(s.xs[i - 1]), Y(s.ys[i - 1])); g.lineTo(X(s.xs[i]), Y(s.ys[i])); g.stroke();
       }
@@ -224,6 +225,8 @@ function renderOps() {
   const health = el("div", {class: "card"}, el("h3", {text: "Health"}),
     ...S.services.map(s => el("div", {}, el("span", {class: "pill " + (s.up ? "good" : "bad"), text: s.up ? "up" : "down"}), " " + s.name)),
     el("div", {}, el("span", {class: "pill " + (o.meko_up ? "good" : "bad"), text: o.meko_up ? "up" : "down"}), " Meko (shared memory)"),
+    el("div", {}, el("span", {class: "pill " + (L.errors ? "bad" : "good"), text: L.errors ? "failing" : "ok"}),
+      ` Model: ${L.errors || 0} of ${L.calls || 0} calls failed`),
     el("div", {}, el("span", {class: "pill " + (age != null && age < 60 ? "good" : "warn"), text: age != null && age < 60 ? "working" : "quiet"}),
       " Agent loop: last step " + fmt.ago(age)));
   const used = L.calls_today || 0, share = Math.min(1, used / (L.budget || 1));
@@ -287,7 +290,8 @@ function summary(inc, v) {
     exact: `This chart had the same shape as ${past}. An engineer had confirmed that one as "${c && c.cause}", so the agent gave the same answer without asking the model.`,
     similar: `This chart looked like ${past} (${fmt.pct(c && c.match)} match). The agent asked the model to compare them, and it chose "${v.cause}".`,
     new: `Nothing in memory looked like this, so the agent asked the model to read the runbook. It chose "${v.cause}".`,
-    fallback: `The model call failed, so the agent fell back to its best guess: "${v.cause}".`,
+    fallback: v.cause === "unknown" ? "The model call failed and nothing similar was in memory, so the agent could not name a cause."
+      : `The model call failed, so the agent used the closest past incident, ${past} (${fmt.pct(c && c.match)} match): "${v.cause}".`,
   }[v.tier] || `The agent said "${v.cause}".`;
   if (inc.status === "resolved") s += inc.correct ? " An engineer confirmed it." : ` The engineer corrected it to "${inc.cause}".`;
   if (inc.status === "diagnosed") s += " It is waiting for an engineer to confirm.";
@@ -314,7 +318,8 @@ function renderWhy(inc) {
   const cands = (v && v.candidates) || [];
   const remembered = section(2, "What the agent remembered",
     !v ? el("p", {class: "muted", text: "Not searched yet."})
-    : !cands.length ? el("p", {text: "Nothing like this in memory. The agent read the runbook instead."})
+    : !cands.length ? el("p", {text: v.tier === "fallback" ? "Nothing like this in memory. The agent tried to ask the model with the runbook, but the model call failed."
+        : "Nothing like this in memory. The agent read the runbook instead."})
     : el("div", {}, el("p", {class: "muted", text: "Past incidents with a similar chart. \"Match\" counts how many of the 5 measures moved the same way, by the same amount, at the same speed."}),
       el("div", {class: "scroll"}, el("table", {}, el("tr", {}, ...["Match", "Engineer confirmed it as", "Learned on", ""].map(x => el("th", {text: x}))),
         ...cands.map(c => el("tr", {},
