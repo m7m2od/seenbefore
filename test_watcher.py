@@ -5,6 +5,7 @@ Meko and the model are stubbed, so this needs no server and no key. Run: python 
 """
 import bisect, os, sqlite3, statistics, tempfile
 os.environ["OPS_DB"] = os.path.join(tempfile.mkdtemp(), "test.db")     # a throwaway log
+os.environ.setdefault("MEKO_TOKEN", "none")                             # meko.py asks the `meko` program for it otherwise
 import agents, store
 
 now = [0.0]

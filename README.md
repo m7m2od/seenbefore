@@ -278,7 +278,7 @@ step. The Infriqa part (design review and operations views in Infriqa Studio) is
 - `load.py`: steady traffic and labeled faults, the answer key (64)
 - `shape.py`: metrics window -> codes, sentence, agreement score; no model (77)
 - `test_shape.py`: hand-made shapes and the codes we expect (35)
-- `test_watcher.py`: the recorded faults through the real watcher, Meko and model stubbed (46)
+- `test_watcher.py`: the recorded faults through the real watcher, Meko and model stubbed (47)
 - `agents.py`: watcher, investigator, learner, audit report (384)
 - `meko.py`: smallest Meko client over HTTP; logs every call (65)
 - `llm.py`: one model call with a daily budget; logs every call (51)
