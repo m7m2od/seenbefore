@@ -6,7 +6,8 @@ service.
 
 Write-up with a replay of 6 recorded incidents: https://m7m2od.github.io/seenbefore/ · Live dashboard (simulated
 faults on a small server, running now): http://23.95.192.170:8080/live · Walkthrough video (4:50, design ->
-build -> operate): https://m7m2od.github.io/seenbefore/walkthrough.html
+build -> operate): https://m7m2od.github.io/seenbefore/walkthrough.html · 10 slides:
+[docs/seenbefore-deck.pdf](docs/seenbefore-deck.pdf)
 
 One real verdict (Run 6 replay, incident 17, logged in `measure.db`):
 
@@ -240,7 +241,8 @@ When something is wrong, look first at the Health badges (or `/healthz`), then a
 
 ### What running it on the server changed
 
-Four problems showed up only on the server (3 Dec 2026). Each was found in the logs, fixed, and measured again:
+Five problems showed up only on the server (3 Dec 2026). Each was found in the logs or the server's own counters,
+fixed, and measured again:
 
 | what we saw | how we found it | fix | measured effect |
 |---|---|---|---|
@@ -248,6 +250,7 @@ Four problems showed up only on the server (3 Dec 2026). Each was found in the l
 | an incident where only latency rose was named "Memory leak" | the logged prompt of that incident: it listed two memories with a 67% shape match | tier `new` shows the model the runbook only | replay with memory: 28/30 -> 30/30 right (Run 7) |
 | two memory-leak faults at once could pass the 560 MB memory cap, and the kernel would kill Meko | measured memory: 286 MB with no fault, 427 MB at the peak of one | one fault at a time, decided in `chaos.py`; the API answers 429 | 300 pairs of requests sent at the same moment: both accepted 293 times before, 0 times after |
 | every dashboard poll read the whole `log` table once per incident | `EXPLAIN QUERY PLAN`: `SCAN log` | an index on `log(conversation)` | `SEARCH log USING INDEX log_conversation` |
+| each shop grew from 22 MB to about 90 MB in 2 hours, and the project reached 476 MB of its 480 MB soft limit | memory per unit from the cgroup files, then the open files of one shop: 64 handles on its own database | `app.py: read_metrics` and `web.py: ro` close their SQLite connection themselves. Python 3.12 frees an unclosed one only when its garbage collector runs; the laptop's Python 3.9 frees it at once, so it never showed there | 600 `/metrics` calls on Python 3.12: 74 handles and 188 MB before, 5 handles and 27 MB after. On the server each shop stays at 12 MB with 5 handles (1 hour, sampled every 5 minutes) |
 
 Cost: with memory the 30-incident replay costs $0.0088 (17 model calls); without memory $0.0181 (30 calls).
 
@@ -273,12 +276,14 @@ Measured on the server (3 Dec 2026; 1 CPU, shared with other services):
 | what | number | how we know |
 |---|---|---|
 | CPU, no fault running | about 18% of one CPU for everything (each shop 5.5%, traffic 5.8%, Meko 0.1%) | cgroup `cpu.stat`, 20 s apart |
-| memory, no fault running | 286 MB (Meko 182 MB, each shop about 22 MB) | cgroup `memory.current` |
-| peak during faults | 50% CPU, 427 MB | same, sampled during 6 injected faults |
+| memory, no fault running | first hour: 286 MB (Meko 182 MB, each shop about 22 MB). After 7 hours: 364 MB in RAM and 192 MB in swap. Meko's engine process had grown to 364 MB (RAM + swap) and stayed there for the 20 minutes we then watched; all our own processes together use about 85 MB | cgroup `memory.current` and `memory.swap.current`; `VmRSS` + `VmSwap` of the process |
+| peak during faults | first hour: 50% CPU, 427 MB. After 7 hours a memory-leak fault peaks at 460 to 480 MB, because Meko had grown: at the soft limit, 80 MB under the cap | same, sampled during 6 injected faults; later every 5 s during 2 memory-leak faults |
 | dashboard viewers | 1 or 3 pages polling: the shops' latency does not change (2.3% of seconds above 15 ms, same as with nobody) | a script polling `/api/state` every 2 s from outside, 90 s per case |
 | faults found | 7 of 7, 11 to 30 s after the fault started | `chaos` and `incidents` tables |
 | model cost | 10 calls, $0.006 | `log` table |
 | false alarms in the first hour | 10: 5 closed as noise 20 s later with no model call, 5 reached the model (4 while the services were starting, 1 short latency blip) | `incidents` table |
+| live after the watcher fixes, 3.5 hours | 15 faults, 15 found (median 10 s after the request, worst 54 s), 13 named right, 2 wrong (both at 22:00-22:15 UTC, with the project close to its 480 MB soft limit), 1 open with no fault, closed as noise with no model call. 7 model calls, $0.0033 | `chaos`, `incidents` and `log` tables |
+| live after the memory fix, 1 hour | 7 faults, 7 found (9 to 26 s after the request), 7 named right, 5 of them from memory. 2 opens with no fault, both closed as noise with no model call. 2 model calls, $0.0009 | same |
 
 ## Built with Infriqa vs other tools
 
@@ -324,7 +329,7 @@ Infriqa Studio's draft from this repo (3 Dec 2026).
 
 ## Files
 
-- `app.py`: demo web service with 5 switchable faults; saves 1 metrics row per second (161 lines)
+- `app.py`: demo web service with 5 switchable faults; saves 1 metrics row per second (166 lines)
 - `load.py`: steady traffic and labeled faults, the answer key (64)
 - `shape.py`: metrics window -> codes, sentence, agreement score; no model (77)
 - `test_shape.py`: hand-made shapes and the codes we expect (35)
@@ -334,7 +339,7 @@ Infriqa Studio's draft from this repo (3 Dec 2026).
 - `llm.py`: one model call with a daily budget; logs every call (51)
 - `store.py`: the SQLite log: incidents, log, chaos, beat (73)
 - `chaos.py`: live demo driver: traffic, faults, simulated engineer, safety limit (169)
-- `web.py`: dashboard API and static pages (339)
+- `web.py`: dashboard API and static pages (344)
 - `dashboard.html`: the live dashboard and the Why view (499)
 - `measure.py`: replays recorded data through the agents (152)
 - `eval.py`: runs 1-3: does Meko find the right past incident (97)
@@ -343,4 +348,5 @@ Infriqa Studio's draft from this repo (3 Dec 2026).
 - `RESULTS.md`: every run, with the guess made before it (367)
 - `deploy/`: 6 systemd units (20-23 lines each), `seenbefore.slice` and `deploy.sh` (65)
 - `docs/`: the write-up page `index.html` (539), its data `replay.js` (2, built by `export.py`), `architecture.svg`
-  (103), three screenshots, and the walkthrough video with its page `walkthrough.html`
+  (103), three screenshots, the walkthrough video with its page `walkthrough.html`, and the 10 slides `deck.html`
+  (298) with their PDF

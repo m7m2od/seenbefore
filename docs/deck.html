@@ -1,0 +1,298 @@
+<!doctype html>
+<!-- The pitch deck. seenbefore-deck.pdf is this page printed by headless Chromium:
+     page.pdf(width="1280px", height="720px", print_background=True). Chrome's own Print > Save as PDF gives the same. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>seenbefore: pitch deck</title>
+<style>
+/* Same look as index.html: navy ink on faint grid paper, one yellow marker. System fonts only. */
+:root {
+  --desk: #EDEFF2; --paper: #FFFFFF; --ink: #1B2238; --body: #343B52; --muted: #5C6378; --line: #D5D9E0;
+  --minor: #FAE9E8; --major: #F2CFCD; --marker: #FFE14A; --right: #2C6B3C; --wrong: #B3261E;
+  --sans: "Arial Narrow", "Helvetica Neue", Arial, sans-serif; --serif: Georgia, "Times New Roman", serif;
+  --mono: ui-monospace, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--desk); color: var(--ink); font-family: var(--serif); font-size: 22px; line-height: 1.4;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+h1, h2, h3, p, ul, ol, figure { margin: 0; }
+section { position: relative; width: 1280px; height: 720px; overflow: hidden; margin: 0 auto 24px; padding: 52px 72px 64px;
+  background-color: var(--paper);
+  background-image: linear-gradient(var(--major) 1px, transparent 1px), linear-gradient(90deg, var(--major) 1px, transparent 1px),
+    linear-gradient(var(--minor) 1px, transparent 1px), linear-gradient(90deg, var(--minor) 1px, transparent 1px);
+  background-size: 40px 40px, 40px 40px, 8px 8px, 8px 8px; background-position: -1px -1px; }
+section:first-child { margin-top: 24px; }
+h2 { font-family: var(--sans); font-weight: 700; font-size: 42px; line-height: 1.08; letter-spacing: -0.01em; }
+.sub { font-family: var(--sans); font-size: 20px; color: var(--muted); margin-top: 8px; }
+.foot { position: absolute; left: 72px; right: 72px; bottom: 22px; display: flex; justify-content: space-between;
+  font-family: var(--sans); font-size: 15px; color: var(--muted); }
+code, .code { font-family: var(--mono); font-size: max(15px, 0.86em); }
+mark, .hl { background: var(--marker); color: var(--ink); padding: 0 4px; }
+.card { background: var(--paper); border: 1px solid var(--line); }
+
+/* tables, like .cmp on the page */
+table { width: 100%; border-collapse: collapse; background: var(--paper); border: 1px solid var(--line); font-family: var(--sans); font-size: 17px; line-height: 1.3; }
+th, td { text-align: left; vertical-align: top; padding: 9px 14px; border-top: 1px solid var(--major); }
+thead th { font-weight: 400; color: var(--muted); font-size: 16px; border-top: 0; border-bottom: 2px solid var(--major); }
+tbody th { font-weight: 700; }
+td.n, th.n { font-variant-numeric: tabular-nums; }
+tr.us td, tr.us th { background: color-mix(in srgb, var(--marker) 50%, var(--paper)); }
+
+/* 1: title */
+.title h1 { font-family: var(--sans); font-weight: 700; font-size: 132px; line-height: 0.95; letter-spacing: -0.03em; margin-top: 70px; }
+.title .tag { font-family: var(--sans); font-size: 44px; font-weight: 400; margin-top: 10px; }
+.title .tag span { background: var(--marker); padding: 0 8px; }
+.title .one { font-size: 26px; color: var(--body); max-width: 30em; margin-top: 40px; }
+.title .ch { font-family: var(--sans); font-size: 22px; font-weight: 700; margin-top: 34px; }
+.links { font-family: var(--sans); font-size: 20px; color: var(--body); display: flex; gap: 10px 36px; flex-wrap: wrap; margin-top: 10px; }
+.links b { font-weight: 700; color: var(--ink); }
+
+/* 2: problem */
+.story { list-style: none; padding: 0; margin-top: 56px; display: grid; gap: 26px; }
+.story li { display: grid; grid-template-columns: 150px 1fr; gap: 24px; align-items: baseline; font-size: 30px; }
+.story b { font-family: var(--sans); font-size: 26px; color: var(--muted); font-weight: 700; }
+.after { margin-top: 56px; font-size: 24px; color: var(--body); border-left: 4px solid var(--marker); padding-left: 18px; max-width: 34em; }
+
+/* 3: flow */
+.flow { display: grid; grid-template-columns: 1fr 30px 1.15fr 30px 1.6fr 30px 1fr 30px 1.4fr; align-items: stretch; margin-top: 34px; }
+.box { background: var(--paper); border: 1px solid var(--ink); border-radius: 4px; padding: 14px 14px; font-family: var(--sans); font-size: 18px; line-height: 1.3; }
+.box h3 { font-size: 23px; font-weight: 700; margin-bottom: 6px; }
+.box.agent { background: color-mix(in srgb, var(--marker) 70%, var(--paper)); }
+.box p + p { margin-top: 6px; }
+.arr { display: flex; align-items: center; justify-content: center; font-family: var(--sans); font-size: 30px; }
+.legend { font-family: var(--sans); font-size: 15px; color: var(--muted); margin-top: 10px; }
+.legend i { display: inline-block; width: 22px; height: 12px; border: 1px solid var(--ink); vertical-align: -1px; margin: 0 6px 0 0; }
+.ex { margin-top: 30px; padding: 18px 22px; display: grid; grid-template-columns: 110px 1fr; gap: 12px 16px; font-size: 21px; align-items: baseline; }
+.ex .k { font-family: var(--sans); font-size: 18px; color: var(--muted); }
+.ex .t { font-family: var(--sans); font-size: 18px; color: var(--muted); grid-column: 1 / -1; }
+.ex .c { font-family: var(--mono); font-size: 19px; }
+.ex .s { background: color-mix(in srgb, var(--marker) 55%, var(--paper)); padding: 0 4px; justify-self: start; }
+.ex .v { font-family: var(--sans); font-size: 26px; font-weight: 700; }
+
+/* 4, 5 */
+.note { font-family: var(--sans); font-size: 17px; color: var(--muted); margin-top: 12px; }
+.brief td:first-child, .brief th:first-child { width: 22%; }
+.brief td:last-child { width: 17%; font-family: var(--mono); font-size: 15px; }
+.brief td.what { font-size: 17px; }
+.mk td:first-child { width: 20%; font-family: var(--mono); font-size: 16px; }
+.mk td:last-child { width: 22%; color: var(--muted); font-size: 16px; }
+
+/* 6, 7 */
+.res td, .res th { font-size: 17px; }
+.res td.n { font-size: 18px; }
+.say { font-size: 23px; margin-top: 24px; max-width: 46em; }
+.small { font-size: 20px; color: var(--body); margin-top: 16px; max-width: 54em; }
+
+/* 8 */
+.finds { display: grid; grid-template-columns: 1fr 1fr; gap: 22px 36px; margin-top: 30px; }
+.find { border-top: 2px solid var(--ink); padding-top: 10px; }
+.find h3 { font-family: var(--sans); font-size: 22px; font-weight: 700; line-height: 1.2; }
+.find p { font-size: 19px; color: var(--body); margin-top: 6px; line-height: 1.35; }
+.find .num { font-family: var(--sans); font-size: 30px; font-weight: 700; color: var(--ink); display: block; margin-top: 4px; }
+.wide { grid-column: 1 / -1; }
+
+/* 9 */
+.ops { display: grid; grid-template-columns: 700px 1fr; gap: 32px; margin-top: 24px; }
+.ops figure img { display: block; width: 700px; height: auto; border: 1px solid var(--line); }
+.ops figcaption { font-family: var(--sans); font-size: 15px; color: var(--muted); margin-top: 6px; }
+.facts { list-style: none; padding: 0; display: grid; gap: 14px; align-content: start; }
+.facts li { font-size: 18px; line-height: 1.3; border-top: 1px solid var(--major); padding-top: 9px; }
+.facts li:first-child { border-top: 0; padding-top: 0; }
+.facts b { font-family: var(--sans); font-size: 19px; }
+
+/* 10 */
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 34px; }
+.two h3 { font-family: var(--sans); font-size: 26px; font-weight: 700; border-top: 2px solid var(--ink); padding-top: 10px; margin-bottom: 8px; }
+.two ul { padding-left: 1.1em; display: grid; gap: 12px; font-size: 22px; color: var(--body); line-height: 1.35; }
+.end { margin-top: 40px; font-size: 24px; }
+
+@page { size: 1280px 720px; margin: 0; }
+@media print {
+  body { background: none; }
+  section, section:first-child { margin: 0; break-after: page; page-break-after: always; }
+  section:last-child { break-after: auto; page-break-after: auto; }
+}
+</style>
+</head>
+<body>
+
+<!-- 1 -->
+<section class="title">
+  <h1>seenbefore</h1>
+  <p class="tag"><span>Charts that remember</span></p>
+  <p class="one">When a service's metrics move in a strange way, it finds the past incident with the same shape and says what fixed it.</p>
+  <p class="ch">ContextCon, Challenge 2: Never Solve It Twice</p>
+  <p class="links"><span><b>Code</b> github.com/m7m2od/seenbefore</span><span><b>Write-up</b> m7m2od.github.io/seenbefore</span><span><b>Live demo</b> 23.95.192.170:8080/live</span></p>
+  <div class="foot"><span>Built on Meko</span><span>1 / 10</span></div>
+</section>
+
+<!-- 2 -->
+<section>
+  <h2>The problem</h2>
+  <ol class="story">
+    <li><b>03:00</b><span>A service's charts go wrong.</span></li>
+    <li><b>03:00-04:00</b><span>The on-call engineer needs an hour to find the cause.</span></li>
+    <li><b>Months later</b><span>The same thing happens on another service. A new engineer starts from zero.</span></li>
+  </ol>
+  <p class="after">The fix from last time sits in someone's head or in an old ticket. What one service's team learned never reaches the next team.</p>
+  <div class="foot"><span>seenbefore · github.com/m7m2od/seenbefore</span><span>2 / 10</span></div>
+</section>
+
+<!-- 3 -->
+<section>
+  <h2>How it works</h2>
+  <div class="flow">
+    <div class="box"><h3>Service metrics</h3><p>latency, errors, CPU, memory, database connection wait</p></div>
+    <div class="arr">→</div>
+    <div class="box agent"><h3>Watcher</h3><p>Plain code, no model.</p><p>Writes the shape as codes and one sentence.</p></div>
+    <div class="arr">→</div>
+    <div class="box agent"><h3>Investigator</h3><p>One Meko <code>context_search</code>.</p><p>Same shape as a confirmed incident: reuse its cause and fix, no model call.</p><p>Else one model call that picks from the runbook.</p></div>
+    <div class="arr">→</div>
+    <div class="box"><h3>Engineer</h3><p>Confirms or corrects the cause.</p></div>
+    <div class="arr">→</div>
+    <div class="box agent"><h3>Learner</h3><p><code>memory_add</code>.</p><p>A cause confirmed on 2 services: <code>memory_promote</code> to collective memory.</p></div>
+  </div>
+  <p class="legend"><i style="background:color-mix(in srgb, #FFE14A 70%, #fff)"></i>our agents (agents.py)</p>
+  <div class="ex card">
+    <p class="t">One real verdict from the recorded replay: shop-b, incident 17</p>
+    <span class="k">codes</span><span class="c">p95:up:10x:step:10s err:flat cpu:flat mem:flat dbwait:flat</span>
+    <span class="k">sentence</span><span class="s">latency goes up hugely (10x), suddenly, for 10s. errors, cpu, memory, database connection wait stay normal.</span>
+    <span class="k">cause</span><span class="v">Slow database queries <span style="font-weight:400;font-size:18px;color:var(--muted)">from memory, no model call</span></span>
+  </div>
+  <div class="foot"><span>seenbefore · github.com/m7m2od/seenbefore</span><span>3 / 10</span></div>
+</section>
+
+<!-- 4 -->
+<section>
+  <h2>The brief, point by point</h2>
+  <p class="sub">Our "tickets" are incidents on a service's charts, not support tickets.</p>
+  <table class="brief" style="margin-top:20px">
+    <thead><tr><th>Objective</th><th>What seenbefore does</th><th>Where in the code</th></tr></thead>
+    <tbody>
+      <tr><th>Search before solving</th><td class="what">Every incident starts with one <code>context_search</code>: past confirmed incidents, collective memory and the runbook come back together.</td><td>agents.py: investigate</td></tr>
+      <tr><th>Learn from every fix</th><td class="what">A confirmed cause and fix is saved with <code>memory_add</code>. Confirmed on 2 services: <code>memory_promote</code> shares it with all.</td><td>agents.py: _learn</td></tr>
+      <tr><th>Learn from people</th><td class="what">Only a fix a person confirms is saved. On shop-a the agent said "Slow external service". The engineer corrected it to "Slow database queries". shop-b then used that correction.</td><td>agents.py: _learn</td></tr>
+      <tr><th>Prove it</th><td class="what">30 recorded incidents, with and without memory. First time vs repeat: time, tokens, model calls.</td><td>measure.py, RESULTS.md</td></tr>
+    </tbody>
+  </table>
+  <p class="note">In the recorded replay the engineer is a script (see slide 10). On the live page a person can confirm.</p>
+  <div class="foot"><span>seenbefore · github.com/m7m2od/seenbefore</span><span>4 / 10</span></div>
+</section>
+
+<!-- 5 -->
+<section>
+  <h2>Meko is the whole context layer</h2>
+  <table class="mk" style="margin-top:22px">
+    <thead><tr><th>Meko feature</th><th>Why we use it</th><th>In the brief's words</th></tr></thead>
+    <tbody>
+      <tr><td>datapack</td><td>One datapack holds all memory, knowledge, conversations and reports for both services.</td><td>all parts of the context</td></tr>
+      <tr><td>knowledge base</td><td>The runbook: 8 known causes and fixes, written in the words the agent searches with.</td><td>knowledge</td></tr>
+      <tr><td>context_search</td><td>One call returns memories, collective memory and runbook sections together.</td><td>search before solving</td></tr>
+      <tr><td>memory_add</td><td>Written only after a person confirms the cause.</td><td>memory</td></tr>
+      <tr><td>memory_promote</td><td>A cause confirmed on 2 services goes to collective memory.</td><td>learning, sharing</td></tr>
+      <tr><td>conversations</td><td>One per incident, a turn per agent, with plan and reasoning.</td><td>conversations, decision tracing</td></tr>
+      <tr><td>artifacts</td><td>One audit report per confirmed incident.</td><td>artifacts</td></tr>
+      <tr><td>agent ids</td><td>A memory written by learner:shop-a is found by investigator:shop-b.</td><td>sharing context, collaboration</td></tr>
+    </tbody>
+  </table>
+  <div class="foot"><span>seenbefore · github.com/m7m2od/seenbefore</span><span>5 / 10</span></div>
+</section>
+
+<!-- 6 -->
+<section>
+  <h2>30 recorded incidents, with and without memory</h2>
+  <p class="sub">Run 6: 5 fault types x 3, on each of 2 services, replayed through the real agents. gpt-4.1-mini, temperature 0.</p>
+  <table class="res" style="margin-top:20px">
+    <thead><tr><th></th><th>with memory</th><th>without memory (runbook only)</th></tr></thead>
+    <tbody>
+      <tr><th>right cause</th><td class="n">28/30</td><td class="n">26/30</td></tr>
+      <tr><th>model calls</th><td class="n">17</td><td class="n">30</td></tr>
+      <tr><th>tokens (in + out)</th><td class="n">14053 + 2352</td><td class="n">29563 + 4039</td></tr>
+      <tr><th>mean per incident</th><td class="n">547 tokens, 1646 ms</td><td class="n">1120 tokens, 2543 ms</td></tr>
+      <tr><th>model cost</th><td class="n">$0.0094</td><td class="n">$0.0183</td></tr>
+    </tbody>
+  </table>
+  <p class="say"><mark>Memory saves about half the model calls and tokens.</mark> It adds only 2 right answers on this small demo.</p>
+  <p class="small">Run 7, the same replay after two fixes found by running on the server: with memory 30/30, without 27/30. Two were close calls, so read 30/30 as "works on these 5 shapes".</p>
+  <div class="foot"><span>seenbefore · github.com/m7m2od/seenbefore · numbers from README.md and RESULTS.md</span><span>6 / 10</span></div>
+</section>
+
+<!-- 7 -->
+<section>
+  <h2>First time vs repeat</h2>
+  <p class="sub">Run 6, with memory, by what memory held at the time.</p>
+  <table class="res" style="margin-top:20px">
+    <thead><tr><th>group</th><th class="n">n</th><th class="n">right</th><th>from memory, no model call</th><th class="n">model calls</th><th class="n">mean tokens</th><th class="n">mean ms</th></tr></thead>
+    <tbody>
+      <tr><th>a. first time a cause is seen</th><td class="n">5</td><td class="n">4</td><td class="n">0</td><td class="n">5</td><td class="n">1333</td><td class="n">3224</td></tr>
+      <tr><th>b. repeat on shop-a</th><td class="n">10</td><td class="n">9</td><td class="n">4</td><td class="n">6</td><td class="n">492</td><td class="n">1569</td></tr>
+      <tr class="us"><th>c. first on shop-b, learned on shop-a</th><td class="n">5</td><td class="n"><b>5</b></td><td class="n">3</td><td class="n">2</td><td class="n">282</td><td class="n">1002</td></tr>
+      <tr><th>d. later repeats on shop-b</th><td class="n">10</td><td class="n">10</td><td class="n">6</td><td class="n">4</td><td class="n">341</td><td class="n">1257</td></tr>
+    </tbody>
+  </table>
+  <p class="say">A first-time cause costs one Meko search plus one model call: about 3.2 s and 1333 tokens. Over the 25 repeats the mean is 1.3 s and 390 tokens; 13 of them needed no model call and took 70-190 ms.</p>
+  <p class="small"><mark>Group c is the cross-service case:</mark> shop-b used what shop-a learned, 5 of 5 right.</p>
+  <div class="foot"><span>seenbefore · github.com/m7m2od/seenbefore</span><span>7 / 10</span></div>
+</section>
+
+<!-- 8 -->
+<section>
+  <h2>We tried to break it</h2>
+  <p class="sub">What we learned about Meko's search (runs 1-4c in RESULTS.md).</p>
+  <div class="finds">
+    <div class="find"><h3>Meko's search reads English, not codes.</h3><span class="num">codes 1/10, sentences 6/10</span><p>Right past incident found (Run 1). So we store sentences and keep the codes beside them.</p></div>
+    <div class="find"><h3>Knowledge must use the words the agent searches with.</h3><span class="num">1 of 5 → 30/30</span><p>Right runbook section, before and after one "On the charts:" line per section (Run 4b).</p></div>
+    <div class="find"><h3><code>limit</code> does not cap knowledge results.</h3><span class="num">all 17 came back</span><p>In a mature datapack all 17 collective memories came back every time (Run 4b).</p></div>
+    <div class="find"><h3>Meko's ranking is weak, so we rerank by exact codes.</h3><span class="num">9/15 → 10/15</span><p>The right answer was in Meko's top 5 every time (Run 3).</p></div>
+    <div class="find wide"><h3>A mixed shape gets the answer "unknown", not a guess.</h3><p>One incident began while an earlier memory leak was being freed: errors up slowly, memory down. The agent answered "unknown".</p></div>
+  </div>
+  <div class="foot"><span>seenbefore · github.com/m7m2od/seenbefore</span><span>8 / 10</span></div>
+</section>
+
+<!-- 9 -->
+<section>
+  <h2>It runs, and it is operated</h2>
+  <div class="ops">
+    <figure><img src="dashboard.png" alt="The live dashboard: two services with live charts, health badges, the model budget, counts and the incident list.">
+      <figcaption>The live dashboard, 3 Dec 2026. Faults are injected on purpose; the engineer is a script.</figcaption></figure>
+    <ul class="facts">
+      <li><b>One small server.</b> 1 CPU, shared with other services. With no fault, everything uses about 18% of it. Memory is capped at 560 MB for the whole project.</li>
+      <li><b>Health.</b> Badges on the page and <code>GET /healthz</code>. A GitHub Action reads it every 6 hours.</li>
+      <li><b>Daily model budget.</b> 300 calls on the server. Past it: the closest memory, or "unknown".</li>
+      <li><b>First hour on the server.</b> 7 of 7 faults found, 10 model calls, $0.006.</li>
+      <li><b>Five problems showed up only on the server.</b> Each was found in the logs or the server's own counters, fixed and measured again.</li>
+    </ul>
+  </div>
+  <div class="foot"><span>seenbefore · github.com/m7m2od/seenbefore</span><span>9 / 10</span></div>
+</section>
+
+<!-- 10 -->
+<section>
+  <h2>What is simulated, and limits</h2>
+  <div class="two">
+    <div>
+      <h3>Simulated</h3>
+      <ul>
+        <li>Faults are injected on purpose: 5 fault types on 2 copies of one small service.</li>
+        <li>The engineer is a script that knows which fault was injected.</li>
+        <li>The agents never see the fault name.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Limits</h3>
+      <ul>
+        <li>The watcher's thresholds are tuned to this demo. Real metrics are noisier.</li>
+        <li>"Only latency goes up" fits two causes. These 5 metrics cannot tell them apart until an engineer confirms once.</li>
+        <li>One small VM. 30 replayed and 20 live incidents, one run each, no error bars.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="end">About 1,850 lines of Python. Every run is in RESULTS.md.</p>
+  <p class="links" style="margin-top:22px"><span><b>Code</b> github.com/m7m2od/seenbefore</span><span><b>Write-up</b> m7m2od.github.io/seenbefore</span><span><b>Live demo</b> 23.95.192.170:8080/live</span></p>
+  <div class="foot"><span>seenbefore · ContextCon, Challenge 2: Never Solve It Twice</span><span>10 / 10</span></div>
+</section>
+
+</body>
+</html>
