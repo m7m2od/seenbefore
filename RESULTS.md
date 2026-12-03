@@ -207,7 +207,8 @@ mean 1120 tokens and 2543 ms per incident.
 - A repeat (25 incidents): 13 answered from memory with no model call in 70-190 ms; the other 12 asked the
   model with the 3 closest memories. Mean 1.3 s and 390 tokens per repeat.
 - Memory saves about half the model calls and tokens. It adds only 2 right answers (28 vs 26), but on
-  the one shape the runbook cannot settle (below) it was 6/6 right where the runbook alone was 3/6.
+  the one shape the runbook cannot settle (below) it was 5/6 right where the runbook alone was 3/6:
+  wrong the first time (incident 2), then 5 of 5 after an engineer confirmed that one.
 - Meko's estimate (`datapack_metrics`, 1000 tokens per knowledge item, not real tokens): with memory
   426000 sent, 6% saved; without memory 259000 sent, 4% saved.
 - Checks: no fault name in any Meko or model input; no incident had its own memory as a candidate;
