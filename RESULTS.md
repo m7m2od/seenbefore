@@ -170,8 +170,8 @@ section Meko returns. In the mature datapack Meko also returns all 17 collective
 ### Run 4c (3 Dec 2026): ask Meko for 20 memories instead of 5
 Why: in one re-run Meko's 5 memory hits did not hold the right memory for incident 13 (its order
 changes a little from run to run). We rerank by codes ourselves, so a longer shortlist costs nothing.
-Guess before (Claude): 24/30 (incident 13 comes back).
+What I expected when I made the change (not written down before the run): 24/30, incident 13 comes back.
 Result: 23/30, same as before. Incident 13 is still "unknown": the right memory is found now, but its
 match is 0.64 (below 0.8), because its codes carry the leftover "memory goes down" from the leak before it.
-So the guess was wrong: the miss is the shape, not the shortlist. Kept limit=20 (same numbers, stable order).
+So the expectation was wrong: the miss is the shape, not the shortlist. Kept limit=20 (same numbers, stable order).
 Checked by re-running `measure.py` (11 s): 30/30 detected, 13 exact (13/13 right), 17 fallbacks, 0 wrong causes.
