@@ -268,7 +268,7 @@ function renderIncidents() {
     el("td", {text: i.said || "–"}),
     el("td", {}, i.tier ? el("span", {class: "badge " + TIER[i.tier][1], title: TIER[i.tier][0], text: HOW[i.tier]}) : el("span", {class: "muted", text: "–"})),
     el("td", {class: i.status === "resolved" ? (i.correct ? "good" : "bad") : i.status === "unconfirmed" ? "warn" : "muted", text: engineerText(i)}),
-    el("td", {class: "num", text: (i.tokens || 0).toLocaleString("en-US")}), el("td", {class: "num", text: fmt.ms(i.ms)})));
+    el("td", {class: "num", text: i.tier ? (i.tokens || 0).toLocaleString("en-US") : "–"}), el("td", {class: "num", text: i.tier ? fmt.ms(i.ms) : "–"})));
   t.replaceChildren(el("thead", {}, head), el("tbody", {}, ...rows));
   if (!rows.length) t.append(el("tr", {}, el("td", {colspan: 8, text: "No incidents yet. Inject a fault above to make one."})));
   const n = S.incidents.length;

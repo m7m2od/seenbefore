@@ -156,14 +156,21 @@ curl -X POST -d '{"service":"shop-a","fault":"error_burst"}' http://127.0.0.1:80
 About a minute later the incident is opened, diagnosed, confirmed by the simulated engineer, and the fault is off.
 The first incident's audit report: `http://127.0.0.1:8000/api/report?id=1`. Each new cause costs one model call.
 
-Re-run the measurements. The recorded data (`shopa.db`, `shopb.db`) is not in git, so record it first:
+Check the numbers. The recorded runs are in the repo: `shopa.db` and `shopb.db` (the metrics of both shops),
+`measure.db` and `measure-nomem.db` (every Meko call, model call and decision of the two replays, Run 6) and
+`live.db` (the live run, Run 5). Open them with `sqlite3`, or rebuild the page's numbers from them:
 
 ```
 python test_shape.py
-DB=shopa.db PORT=8081 python app.py & DB=shopb.db PORT=8082 python app.py &
-DB=shopa.db APP=http://127.0.0.1:8081 python load.py 3 & DB=shopb.db APP=http://127.0.0.1:8082 python load.py 3
-python measure.py && MEMORY=0 python measure.py    # -> measure.db, measure-nomem.db (replaced each time)
 python export.py                                   # measure*.db + shop*.db -> docs/replay.js (the page's numbers)
+```
+
+Re-run the replay (it replaces `measure.db` and `measure-nomem.db`), or record fresh data first:
+
+```
+python measure.py && MEMORY=0 python measure.py    # replays shopa.db and shopb.db through the real agents
+DB=shopa.db PORT=8081 python app.py & DB=shopb.db PORT=8082 python app.py &     # only to record again
+DB=shopa.db APP=http://127.0.0.1:8081 python load.py 3 & DB=shopb.db APP=http://127.0.0.1:8082 python load.py 3
 ```
 
 `load.py 3` plays each fault 3 times: 40 s normal, 40 s fault, 40 s recovery, about 32 minutes. To check the replay
@@ -180,7 +187,7 @@ The dashboard's Operations panel (the page reads `/api/state` every 2 s; Meko's 
   "unknown".
 - **Cost, latency, Meko**: model tokens and dollars (total and today); typical and slowest-5% time of model and
   Meko calls; Meko's memory counts and its own token estimate.
-- **Getting better?**: share right and share answered from memory per 10 confirmed incidents; tokens per incident.
+- **Learning trend**: share right and share answered from memory per 10 confirmed incidents; tokens per incident.
 
 How failures are handled:
 - The agent loop never dies: every failure (Meko down, model error, database locked) is logged once as a step with
@@ -192,7 +199,7 @@ How failures are handled:
 - The dashboard shows old data as old ("Data is old: the dashboard server did not answer"), and seconds with no
   requests as a gap, not as 0.
 
-When something is wrong, look first at the Health card (or `/healthz`), then at the newest rows with `ok=0` in the
+When something is wrong, look first at the Health badges (or `/healthz`), then at the newest rows with `ok=0` in the
 `log` table: they say in plain words what failed.
 
 ## Deploy
