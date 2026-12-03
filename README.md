@@ -5,7 +5,8 @@ same shape in Meko and says what fixed it. Every fix an engineer confirms makes 
 service.
 
 Write-up with a replay of 6 recorded incidents: https://m7m2od.github.io/seenbefore/ · Live dashboard (simulated
-faults on a small server, running now): http://23.95.192.170:8080/live
+faults on a small server, running now): http://23.95.192.170:8080/live · Walkthrough video (4:50, design ->
+build -> operate): https://m7m2od.github.io/seenbefore/walkthrough.html
 
 One real verdict (Run 6 replay, incident 17, logged in `measure.db`):
 
@@ -30,6 +31,7 @@ the engineer corrected it. shop-b then reused that correction. (The engineer in 
 | deploy | live at http://23.95.192.170:8080/live ; how in "Deploy" |
 | operate | "Operations", "What running it on the server changed", "Measured on the server" |
 | what Infriqa did and what other tools did | "Built with Infriqa vs other tools" |
+| the walkthrough video | https://m7m2od.github.io/seenbefore/walkthrough.html (computer voice, captions on screen) |
 | every run, with the guess made before it | `RESULTS.md` |
 
 ## The problem
@@ -285,9 +287,9 @@ With Infriqa (3 Dec 2026):
   API Gateway, API Service, Database. Too general to build from.
 - **Studio, design from this repo.** We linked the repo and asked it to rebuild the architecture. Its draft had 6
   parts: a "Traffic Load Simulator" and 5 "databases". The 5 databases are our recorded test data files. It missed
-  the two services, the agents, Meko, the model and the dashboard. We asked it to correct the draft 4 times. Three
-  times the answer was a server error (500, 502, "model service unavailable"). Once it asked which part to remove;
-  we answered, and nothing changed. So the diagram in this README is drawn by hand.
+  the two services, the agents, Meko, the model and the dashboard. We asked it to correct the draft 5 times. Four
+  times the answer was a server error (500, 502, "model service unavailable" twice). Once it asked which part to
+  remove; we answered, and nothing changed. So the diagram in this README is drawn by hand.
 - **Studio, readiness gate.** It gave the repo 70% (4 of 5 checks; the open one is Infriqa's own preview). The gate
   is for Infriqa's managed hosting, which we did not use.
 - **AI Hub.** The running app is registered there as an external app with its live URL.
@@ -341,4 +343,4 @@ Infriqa Studio's draft from this repo (3 Dec 2026).
 - `RESULTS.md`: every run, with the guess made before it (367)
 - `deploy/`: 6 systemd units (20-23 lines each), `seenbefore.slice` and `deploy.sh` (65)
 - `docs/`: the write-up page `index.html` (539), its data `replay.js` (2, built by `export.py`), `architecture.svg`
-  (103), and three screenshots
+  (103), three screenshots, and the walkthrough video with its page `walkthrough.html`
