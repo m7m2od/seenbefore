@@ -147,6 +147,7 @@ def main():
                 store.beat("chaos")
             except Exception as e:              # Meko down, database locked, ...: say so and go on
                 say(f"chaos pass failed, trying again in 2 s: {e!r}")
+                store.db().rollback()           # else a failed write keeps an old snapshot: "locked" forever
             for (service, fault), t in list(on.items()):    # safety, even if the database fails
                 if now - t > MAX_ON + 10 and off(service, fault):
                     del on[(service, fault)]

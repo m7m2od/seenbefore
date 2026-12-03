@@ -228,7 +228,7 @@ def learn(incident_id, cause, fix, by):
     store.db().commit()
     inc = store.get(incident_id)
     if claim.rowcount == 0:
-        why = f"Incident {incident_id} is {inc['status']}" + (f", confirmed by {inc['resolved_by']}" if inc["resolved_by"]
+        why = f"Incident {incident_id} is {inc['status']}" + (f", already taken by {inc['resolved_by']}" if inc["resolved_by"]
                                                               else "") + f". Did nothing for {by}."
         store.step(inc["conversation"], f"learner:{inc['service']}", "skipped", why)
         return why
@@ -310,6 +310,10 @@ def services():
 
 def problem(trouble, agent, what):
     """Log a failure once (one step row, ok=0) and again when it changes or ends. Never raises."""
+    try:
+        store.db().rollback()                   # else a failed write keeps an old snapshot: "locked" forever
+    except Exception:
+        pass
     if trouble.get(agent) == what:
         return
     trouble[agent] = what
@@ -346,6 +350,7 @@ def main():
                 problem(trouble, f"watcher:{name}", f"Watching {name} failed, trying again in 5 s: {e!r}"[:500])
         try:
             store.beat("agents")
+            problem(trouble, "seenbefore", None)
         except Exception as e:
             problem(trouble, "seenbefore", f"Could not write the heartbeat: {e!r}"[:500])
         time.sleep(5)
