@@ -241,3 +241,61 @@ mean 1120 tokens and 2543 ms per incident.
 Seen in a reply without memory (incidents 17, 22): the reason mentions "past incidents like 'Bad release'",
 but no past incidents were in that prompt. The model means the runbook section. The reason text needs care
 before people trust it.
+
+## Run 5 (3 Dec 2026): live, two services, 25 minutes, model working
+Guess before (Claude): 19/20 detected, 1 false alarm, 17/19 correct, model calls on about a third.
+
+Setup: fresh apps on :8081 and :8082, `chaos.py` (4 traffic workers per service, about 22 requests per second;
+a random fault every 75 s +-20% on a quiet service; the simulated engineer confirms 5 s after the verdict with
+the answer key, then turns the fault off) and `agents.py`, fresh datapack `seenbefore-live-1796319736`,
+OPS_DB `live.db`. 21:42:20 to 22:08:50. gpt-4.1-mini. All 10 model calls succeeded.
+(A first live run was stopped after 3 faults because the model came back in the middle of it: its first
+call failed, the second worked. It is kept in `live-aborted.db`, not counted.)
+
+| | result |
+|---|---|
+| faults | 20 (shop-a 11, shop-b 9; every fault came from the schedule) |
+| detected | 20/20, delay median 11 s, worst 15 s |
+| false alarms (noise or no fault) | 0 |
+| verdict right | 20/20, all 20 confirmed by the simulated engineer |
+| fault on -> verdict | 29-35 s (detect ~11 s + the 20 s we wait before describing the shape) |
+| model calls | 10 (on half the incidents), 8543 tokens in, 1394 out, $0.0056 |
+
+By time order (first, middle, last third of the incidents):
+
+| third | n | exact (memory, no model) | similar (model + 3 memories) | new (model + runbook) |
+|---|---|---|---|---|
+| 1 | 6 | 1 | 0 | 5 |
+| 2 | 7 | 4 | 3 | 0 |
+| 3 | 7 | 5 | 2 | 0 |
+
+- Mean time per tier (Meko + model calls of the investigator): exact 137 ms, similar 2.7 s, new 2.8 s.
+  Tokens: new about 1300 per incident, similar about 670, exact 0.
+- The 5 `new` verdicts are the first time each cause was seen; the model picked the right runbook cause 5/5.
+- shop-b learned from shop-a: the first shop-b pool_hog, cpu_hog and slow_db were each `exact` from the
+  shop-a memory (no model call). error_burst went the other way (shop-b first, then shop-a by `similar`).
+  memory_leak only ever ran on shop-b. Each time a cause was confirmed on the second service, its memories
+  were promoted to collective memory: 7 promote calls, for 4 causes.
+- The Meko conversations of incidents 5, 12 and 19 each have 3 turns: watcher (no Meko call inside: the
+  watcher is plain code, its `conversation_create` comes before the first turn), investigator
+  (`context_search`, 108-144 ms) and learner (`memory_add` and/or `memory_promote`).
+- Checks: no fault name in any Meko or model input; no incident had its own memory as a candidate.
+  Peak memory of a service 128 MB (the leak is now capped at 100 MB); it went back to 20 MB after each leak.
+
+Why better than the guess: live faults run until confirmed, the 5 faults have 5 different shapes on our
+5 metrics (slow_db and pool_hog now differ on dbwait), and no shape had leftovers from the fault before
+(the leak's memory is now freed, and the schedule waits until the watcher has a clean baseline). So this run
+is easy; it does not test the "Slow external service" confusion of run 6. 20/20 means "works on these 5 shapes".
+
+Wrong in this run (found by reading the Meko trace, not by the numbers): incident 5 (pool_hog, tier new) had
+the right cause, but the model named a Memory leak memory as "seen before", so the fix shown was the memory
+leak's fix. Fixed after the run (commit efa5a80): a memory counts only if its cause is the verdict's cause.
+
+Changes the live run needed (all in agents.py, app.py, chaos.py; see the commits):
+- Start-up false alarm: right after start the baseline held seconds with no traffic (latency 0), so
+  normal traffic read as "latency up 3x". Seconds with no requests no longer count as baseline. MIN_BASE stays
+  10 s: with this rule there were 0 false alarms in 20 live faults, and a longer minimum only delays detection
+  after recovery (seen in a test: 29 s delay when a fault started during the watcher's recovery wait).
+- The memory leak used bytearrays; freed memory stayed in the process (116 MB before and after), so the next
+  leak would not show. It now uses mmap blocks (116 -> 17.5 MB after freeing) and stops at 100 MB.
+- Run 4 numbers are unchanged by these changes (30/30, 23/30, 13 exact, checked with the model unavailable).
