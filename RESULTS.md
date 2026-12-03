@@ -299,3 +299,69 @@ Changes the live run needed (all in agents.py, app.py, chaos.py; see the commits
 - The memory leak used bytearrays; freed memory stayed in the process (116 MB before and after), so the next
   leak would not show. It now uses mmap blocks (116 -> 17.5 MB after freeing) and stops at 100 MB.
 - Run 4 numbers are unchanged by these changes (30/30, 23/30, 13 exact, checked with the model unavailable).
+
+## Run 7 (3 Dec 2026): the replay again, after the watcher and tier-new fixes
+What changed since Run 6 (only these two touch the replay):
+- Watcher (`agents.py: tick`): the newest 5 s, averaged into one row, must have some metric UP against the
+  baseline, on 2 polls in a row. Before: any change in the shape of the last 20 s, up or down. And `diagnose`
+  calls it noise with no model call when the newest 10 s, averaged, show no metric up (the change is over).
+- Tier `new` (`agents.py: investigate`): the prompt holds the runbook sections only. Before, it also listed the
+  3 closest memories even when they were weak (under 0.8, e.g. "shape match 67%").
+
+> Guess before the run: watcher finds 30 of 30 again, median delay 9 s, worst 24 s (was 14 s), false alarms 0
+> (was 2). With memory 28 or 29 of 30 right (incident 2 may flip to right without the weak match; the weak error
+> burst stays "unknown"), 17 model calls give or take 1. Without memory 26 of 30 give or take 1 (same prompt as
+> before, so any change is the model's own noise or a shifted diagnosis window).
+
+```
+OPS_DB=run7.db python3 measure.py                 # datapack seenbefore-measure-1796325055
+MEMORY=0 OPS_DB=run7-nomem.db python3 measure.py  # datapack seenbefore-measure-1796325101
+```
+Code as of commit f58a981. gpt-4.1-mini, temperature 0. All 47 model calls succeeded.
+Both runs: `WATCHER: detected 30/30 labeled faults; delay median 9 s, worst 24 s; false alarms 0; noise 0`.
+
+**With memory, by group** (Run 6 in brackets)
+
+| group | n | correct | exact | similar | new | fallback | model calls | mean tokens | mean ms |
+|---|---|---|---|---|---|---|---|---|---|
+| a. first time this cause is seen | 5 | 5 (4) | 0 | 0 | 5 | 0 | 5 | 1127 (1333) | 2754 |
+| b. repeat on shop-a | 10 | 10 (9) | 4 | 5 | 1 | 0 | 6 | 466 (492) | 1541 |
+| c. first on shop-b, learned on shop-a | 5 | 5 | 3 | 2 | 0 | 0 | 2 | 293 (282) | 1018 |
+| d. later repeats on shop-b | 10 | 10 | 6 | 3 | 1 | 0 | 4 | 305 (341) | 1077 |
+| all | 30 | 30 (28) | 13 | 10 | 7 | 0 | 17 | 494 (547) | 1501 |
+
+**Without memory**: 27/30 correct (Run 6: 26), 30 model calls, mean 1116 tokens and 2254 ms per incident.
+By group: a 5/5, b 10/10, c 4/5, d 8/10.
+
+| | model calls | tokens in | tokens out | dollars |
+|---|---|---|---|---|
+| with memory | 17 (17) | 12451 (14053) | 2359 (2352) | $0.0088 ($0.0094) |
+| without memory | 30 (30) | 29566 (29563) | 3916 (4039) | $0.0181 ($0.0183) |
+
+**Verdicts that differ from Run 6** (matched by service + fault + order; the incident ids shift by one after
+shop-a because Run 6 had a false alarm there):
+- With memory, incident 2 (shop-a slow_db): "Slow external service" -> "Slow database queries", right. Same
+  opening time, same codes. The prompt lost only the one 67% match (a pool memory); it is now word for word the
+  no-memory prompt, which got this incident right in Run 6 too. So the weak match was what turned it wrong.
+- Both runs, incident 13 (shop-a error_burst): "unknown" -> "Bad release", right. The watcher opened 5 s later,
+  so the codes changed from `err:up:3x:ramp` to `err:up:3x:spike` (memory still `down:3x`). A different window,
+  not the prompt rule: the no-memory run flipped the same way.
+- Not a verdict change but a timing one: incident 15 (shop-a memory_leak, a slow ramp) opened 10 s later than in
+  Run 6 (24 s after the fault started, the new worst case). Same codes, same verdict (exact).
+- Gone: Run 6's 2 false alarms at the end of each replay (latency going down when the load stopped).
+- Still wrong without memory: the 3 later shop-b slow_db (two "Slow external service", one "unknown"), the
+  same 3 as in Run 6. The runbook alone cannot tell the two slow causes apart (Run 6, note 1).
+
+Watcher replay of the opening rule alone (`replay_watcher.py r0`, the real `agents.tick` with Meko and the model
+stubbed), after the change:
+- 30 recorded faults: shop-a 15/15 found, delay median 9 s worst 24 s, shop-b 15/15, median 9 s worst 14 s;
+  0 opens with no fault; 0 real faults closed as noise (before: 2 opens with no fault, both reached the model).
+- The server's first hour (7 faults, shared CPU, restarts): shop-a 3/3 (delays 7, 10, 29 s), shop-b 4/4
+  (9, 10, 11, 27 s); 5 opens with no fault, 4 of them closed as noise by the 20 s look, 1 reached the model
+  (before: 22 opens, 13 reached the model). The server's metrics file is not in the repo.
+
+What the guess got right and wrong: the watcher part was right (30/30, 9 s, worst 24 s, 0 false alarms). Model
+calls were right (17). With memory was better than guessed: 30/30, not 28-29, because the weak error burst
+(incident 13) did not stay "unknown": the later opening gave it a cleaner error code. That is luck of the window,
+not proof that mixed shapes are solved. Without memory 27/30 is inside the guess (26 +-1), and for the same reason.
+30/30 is on 5 fault shapes in a replay; it does not test anything new beyond Run 6.
