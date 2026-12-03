@@ -10,7 +10,8 @@ here adds one every CHAOS_EVERY seconds (by='schedule'). The simulated engineer 
 reads the answer key, which no agent may see.
 
   SERVICES=shop-a=http://127.0.0.1:8081,shop-b=http://127.0.0.1:8082 OPS_DB=live.db python chaos.py
-  env: CHAOS_EVERY (600 s), ENGINEER_DELAY (20 s), FAULT_SCALE (1.0, for memory_leak and cpu_hog only)
+  env: CHAOS_EVERY (600 s), ENGINEER_DELAY (20 s), FAULT_SCALE (1.0, for memory_leak and cpu_hog only),
+       TRAFFIC (4 traffic workers per service, at most 4; 1 = about 5 requests per second)
 """
 import os, random, signal, sys, threading, time
 import agents, load, store
@@ -19,6 +20,7 @@ SERVICES = agents.services()
 EVERY = float(os.environ.get("CHAOS_EVERY", "600"))
 DELAY = float(os.environ.get("ENGINEER_DELAY", "20"))
 SCALE = float(os.environ.get("FAULT_SCALE", "1.0"))
+TRAFFIC = int(os.environ.get("TRAFFIC", "4"))
 QUIET = agents.RECOVER + agents.WINDOW + agents.MIN_BASE + 5   # the watcher is blind this long after an incident
 FIND = 60          # no incident this long after the fault started -> missed
 MAX_ON = 150       # safety: a fault is never on longer than this, whatever happens
@@ -120,7 +122,7 @@ def follow(row, now):
 
 
 def main():
-    for rate in (3, 5, 6, 8):                   # about 20 requests per second per service, like load.py
+    for rate in (5, 3, 6, 8)[:TRAFFIC]:         # all 4: about 20 requests per second per service, like load.py
         for app in SERVICES.values():
             threading.Thread(target=load.traffic, args=(random.uniform(rate - 1, rate + 1), app), daemon=True).start()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))   # so `finally` turns the faults off
