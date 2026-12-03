@@ -25,7 +25,7 @@ def open_db(name):
 def cost(db, conv):
     """Model calls, tokens and ms of all Meko and model calls in one incident's conversation (as measure.py)."""
     return db.execute("SELECT COUNT(*) FILTER (WHERE kind='llm' AND ok=1) calls, COALESCE(SUM(tokens_in+tokens_out),0) tokens,"
-                      " ROUND(COALESCE(SUM(ms),0)) ms, COALESCE(SUM(cost),0) usd FROM log WHERE conversation=?"
+                      " COALESCE(SUM(ms),0) ms, COALESCE(SUM(cost),0) usd FROM log WHERE conversation=?"
                       " AND kind IN ('llm','meko')", (conv,)).fetchone()
 
 
@@ -41,7 +41,7 @@ def run(db):
             "calls": llm[0], "tokens_in": llm[1], "tokens_out": llm[2], "tokens": llm[1] + llm[2], "usd": round(llm[3], 4),
             "mean_tokens": round(statistics.mean(cost(db, i["conversation"])["tokens"] for i in incs)),
             "mean_ms": round(statistics.mean(cost(db, i["conversation"])["ms"] for i in incs)),
-            "exact_ms": [min(exact_ms), max(exact_ms)]}
+            "exact_ms": [round(min(exact_ms)), round(max(exact_ms))]}
 
 
 def groups(db):
@@ -83,7 +83,7 @@ def story(db, iid):
             "reason": reason, "confidence": v["confidence"],
             "candidates": [{k: c[k] for k in ("match", "cause", "service", "incident", "collective")} for c in v["candidates"][:3]],
             "engineer": i["cause"], "correct": i["correct"],
-            "cost": dict(cost(db, i["conversation"])),    # same sums as measure.py: all Meko and model calls
+            "cost": {k: round(v, 6) for k, v in dict(cost(db, i["conversation"])).items()},   # all Meko and model calls, as measure.py
             "learned": "new" if "saved new memory" in learned else "known" if "reused memory" in learned else "none",
             "promoted": "promoted" in learned}
 

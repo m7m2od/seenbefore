@@ -37,16 +37,16 @@ a { color: inherit; text-underline-offset: 3px; }
 code, .code { font-family: var(--mono); font-size: 0.82em; }
 
 /* Title */
-.intro { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 12px 48px; align-items: end; padding-block: 18px 22px; }
+.intro { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 12px 48px; align-items: end; padding-block: 8px 16px; }
 .intro h1 { font-family: var(--sans); font-weight: 700; font-size: clamp(2.6rem, 6vw, 4.4rem); line-height: 0.95; letter-spacing: -0.03em; }
 .intro p { max-width: 64ch; color: var(--body); }
 .intro p a { color: var(--ink); font-family: var(--sans); font-weight: 600; }
 
 /* The replay sheet */
 .sheet { background: var(--paper); border: 1px solid var(--line); box-shadow: 0 18px 40px -28px rgba(27,34,56,.35); }
-.shead { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px 40px; padding: 16px 22px 14px; border-bottom: 1px solid var(--major); }
+.shead { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px 40px; padding: 12px 22px 10px; border-bottom: 1px solid var(--major); }
 .who { font-family: var(--sans); font-size: 0.9rem; color: var(--muted); }
-.story { display: grid; gap: 8px; margin-top: 4px; min-height: 13.5em; font-size: 0.98rem; line-height: 1.5; max-width: 66ch; }
+.story { display: grid; gap: 6px; margin-top: 4px; font-size: 0.94rem; line-height: 1.45; max-width: 66ch; }
 .story .say { font-style: italic; }
 .wait { color: var(--muted); }
 .cands { list-style: none; padding: 0; display: grid; gap: 2px; font-family: var(--sans); font-size: 0.95rem; }
@@ -56,16 +56,16 @@ code, .code { font-family: var(--mono); font-size: 0.82em; }
 .lim { display: flex; align-items: baseline; gap: 12px; margin-top: 6px; font-family: var(--sans); flex-wrap: wrap; }
 .lim span { color: var(--muted); font-size: 0.95rem; }
 .lim strong { font-weight: 700; font-size: 1.6rem; line-height: 1.1; letter-spacing: -0.01em; }
-.fixline { font-family: var(--sans); font-size: 0.95rem; min-height: 1.5em; }
-.meta { display: grid; gap: 6px; align-content: start; font-family: var(--sans); font-size: 0.96rem; }
-.meta div { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 12px; padding-bottom: 6px; border-bottom: 1px solid var(--minor); }
+.fixline { font-family: var(--sans); font-size: 0.95rem; }
+.meta { display: grid; gap: 5px; align-content: start; font-family: var(--sans); font-size: 0.94rem; line-height: 1.45; }
+.meta div { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 12px; padding-bottom: 5px; border-bottom: 1px solid var(--minor); }
 .meta div:last-child { border-bottom: 0; }
 .meta dt { color: var(--muted); }
 .meta dd { min-height: 1.6em; }
 .meta dd b { font-weight: 600; }
 .ok, .no { font-weight: 500; } .ok { color: var(--right); } .no { color: var(--wrong); }
 .leads { padding: 8px 14px 0; }
-.lead { position: relative; height: 54px; border-bottom: 1px solid rgba(27,34,56,.18); }
+.lead { position: relative; height: 50px; border-bottom: 1px solid rgba(27,34,56,.18); }
 .lead canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .ln { position: absolute; left: 6px; top: 3px; z-index: 1; font-family: var(--sans); font-size: 0.8rem; font-weight: 500; line-height: 1.2; padding: 0 3px;
   background: linear-gradient(var(--marker), var(--marker)) no-repeat left / 0% 100%; transition: background-size .45s ease; }
@@ -148,6 +148,8 @@ pre { margin: 0; background: var(--paper); border: 1px solid var(--line); paddin
 footer { padding-block: 28px 48px; font-family: var(--sans); font-size: 0.88rem; color: var(--muted); max-width: 90ch; }
 @media (max-width: 900px) {
   .intro, .shead, .tcols, .closing, .pair2 { grid-template-columns: minmax(0, 1fr); }
+  .sheet { display: flex; flex-direction: column; }
+  .sheet .paper { order: -1; }   /* the story starts with the chart drawing, so show it first */
   .facts { grid-template-columns: minmax(0, 1fr); }
   .facts div:nth-child(odd) { border-right: 0; }
   .facts div:nth-child(2) { border-top: 1px solid var(--minor); }
@@ -171,13 +173,13 @@ footer { padding-block: 28px 48px; font-family: var(--sans); font-size: 0.88rem;
 
   <section class="intro" id="demo">
     <h1>seenbefore</h1>
-    <p>When a service breaks, its charts change shape: latency jumps, errors climb, the wait for a database connection grows. seenbefore reads that shape the way a senior on-call engineer does: "I have seen this before. Last time it was the connection pool." It searches Meko, a context layer for agents, for a past incident with the same shape and says what fixed it. Every fix an engineer confirms is saved, so the next diagnosis is faster, on any service. Below, six recorded incidents from two demo shops play one after another.
+    <p>When a service breaks, its charts change shape. seenbefore reads that shape the way a senior on-call engineer does: "I have seen this before. Last time it was the connection pool." It finds the past incident with the same shape in Meko, a context layer for agents, says what fixed it, and saves every fix an engineer confirms, for every service. Below, six recorded incidents from two demo shops play one after another.
       <a class="live" href="#">Try the live demo</a><span class="vid"> · <a class="video" href="#">Watch the video</a></span> · <a class="repo" href="#">Read the code</a></p>
   </section>
 
   <article class="sheet" aria-label="Replay of six recorded incidents">
     <div class="shead">
-      <div aria-live="polite">
+      <div aria-live="polite" id="reading">
         <p class="who">What the agents saw and did</p>
         <div class="story" id="story"></div>
         <div class="lim"><span>Cause</span><strong id="rcause">…</strong></div>
@@ -242,13 +244,13 @@ footer { padding-block: 28px 48px; font-family: var(--sans); font-size: 0.88rem;
       <article class="uc">
         <h3>A repeat</h3>
         <p class="use">The same shape as a confirmed incident, on every metric. The agent reuses that cause and fix. No model call.</p>
-        <div class="ex"><p class="q">Incident 9, shop-a: only latency goes up.</p><p class="a" id="ex-rep"></p></div>
+        <div class="ex"><p class="q">Incident 9, shop-a: only latency goes up.</p><p class="a" id="ex-rep"></p><p class="a" id="ex-rep-cost"></p></div>
         <p class="claim"><b><span data-n="groups.b.right"></span> of <span data-n="groups.b.n"></span> right</b>on repeats on shop-a. <span data-n="repeats.exact"></span> of the <span data-n="repeats.n"></span> repeats answered from memory, with 0 tokens, in <span data-n="memory.exact_ms.0"></span>-<span data-n="memory.exact_ms.1"></span> ms.</p>
       </article>
       <article class="uc">
         <h3>Seen first on another service</h3>
         <p class="use">shop-b has never had this fault. shop-a has, and an engineer confirmed it there. The memory is found across services.</p>
-        <div class="ex"><p class="q">Incident 17, shop-b: only latency goes up.</p><p class="a" id="ex-other"></p></div>
+        <div class="ex"><p class="q">Incident 17, shop-b: only latency goes up.</p><p class="a" id="ex-other"></p><p class="a" id="ex-other-cost"></p></div>
         <p class="claim"><b><span data-n="groups.c.right"></span> of <span data-n="groups.c.n"></span> right</b>first time on shop-b, learned on shop-a. Mean <span data-n="groups.c.mean_tokens"></span> tokens, <span data-n="groups.c.mean_ms" data-f="s"></span> s.</p>
       </article>
       <article class="uc">
@@ -296,7 +298,7 @@ footer { padding-block: 28px 48px; font-family: var(--sans); font-size: 0.88rem;
         <h3>Two faults, one shape.</h3>
         <p>Every miss in run 3 was slow_db mixed up with pool_hog. The cause was our simulator: both faults slept while holding a pool connection, so they were one fault under two names. We fixed the simulator (a pool hog now takes every connection), not the scorer.</p>
         <p>One pair is still honestly hard. "Only latency goes up" fits both "Slow database queries" and "Slow external service" in the runbook. The model alone got slow_db right 3 of 6 times. With memory, 5 of 6: wrong the first time (incident 2), then 5 of 5 after the engineer's correction.</p>
-        <span class="src">Runs 3 and 6; the simulator fix is commit 266b0dd</span>
+        <span class="src">See RESULTS.md, runs 3 and 6</span>
       </article>
       <article>
         <h3>A shape right after a memory leak.</h3>
@@ -388,6 +390,7 @@ python test_shape.py</pre>
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]; }); }
   function num(v) { return v.toLocaleString("en-US", {maximumFractionDigits: 0}); }
   function pct(m) { return Math.round(m * 100) + "%"; }
+  function costText(s) { return num(s.cost.tokens) + " tokens, " + num(s.cost.ms) + " ms, " + (s.cost.calls ? s.cost.calls + " model call" : "no model call"); }
 
   // ---- links and numbers ----
   q("a.live").forEach(function (a) { a.href = LIVE; });
@@ -408,6 +411,9 @@ python test_shape.py</pre>
   document.getElementById("ex-new").textContent = verdictText(byId[1]);
   document.getElementById("ex-rep").textContent = byId[9].reason;
   document.getElementById("ex-other").textContent = byId[17].reason;
+  document.getElementById("ex-rep-cost").textContent = "Cost: " + costText(byId[9]) + ".";
+  var m17 = byId[17].candidates[0];
+  document.getElementById("ex-other-cost").textContent = "Cost: " + costText(byId[17]) + ". The memory came from " + m17.service + ", incident " + m17.incident + ".";
   document.getElementById("ex-why").textContent = "The model's logged reason: “" + byId[2].reason + "” The engineer corrected it to " + byId[2].engineer + ".";
   document.getElementById("ex-codes").textContent = byId[2].codes;
   document.getElementById("ex-sentence").textContent = byId[2].sentence;
@@ -494,8 +500,7 @@ python test_shape.py</pre>
     document.getElementById("m-how").innerHTML = step >= 2 ? TIER[S.tier] : WAIT;
     document.getElementById("m-eng").innerHTML = step >= 4 ? "<b>" + esc(S.engineer) + "</b> (simulated engineer). " +
       (S.correct ? '<span class="ok">The agent was right.</span>' : '<span class="no">The agent said ' + esc(S.cause === "unknown" ? "it does not know" : S.cause) + ".</span>") : WAIT;
-    document.getElementById("m-cost").innerHTML = step >= 5 ? num(S.cost.tokens) + " tokens, " + num(S.cost.ms) + " ms, " +
-      (S.cost.calls ? S.cost.calls + " model call" : "no model call") : WAIT;
+    document.getElementById("m-cost").innerHTML = step >= 5 ? costText(S) : WAIT;
     document.getElementById("m-learn").innerHTML = step >= 5 ? (S.learned === "new" ? "New memory saved" : "Already known, nothing new saved") +
       (S.promoted ? "; <b>promoted to collective memory</b> (cause now confirmed on 2 services)" : "") : WAIT;
   }
@@ -517,9 +522,17 @@ python test_shape.py</pre>
   playBtn.addEventListener("click", function () { setAuto(!auto); if (auto) t0 = performance.now() - Math.min(performance.now() - t0, DRAW + STEPS[5]); });
 
   // Size canvases outside requestAnimationFrame; rAF never fires in a background tab, so a 1 s timer also advances.
-  function resize() { leads.forEach(size); lastP = -1; if (S) { axis(); render(performance.now() - t0); } }
+  // Reserve the sheet head's height for the longest finished story, so nothing below it moves while one plays.
+  function reserve() {
+    var head = document.querySelector(".shead"), reading = document.getElementById("reading"), keep = pos, kt = t0, max = 0;
+    reading.setAttribute("aria-live", "off"); head.style.minHeight = "";
+    SB.incidents.forEach(function (s, i) { load(i); shown = -2; render(1e9); max = Math.max(max, head.offsetHeight); });
+    head.style.minHeight = max + "px"; load(keep); t0 = kt; shown = -2; lastP = -1; tick(); reading.setAttribute("aria-live", "polite");
+  }
+  function resize() { leads.forEach(size); lastP = -1; if (S) { reserve(); axis(); } }
   if ("ResizeObserver" in window) new ResizeObserver(resize).observe(leadsEl); else window.addEventListener("resize", resize);
-  setAuto(true); leads.forEach(size); load(0); requestAnimationFrame(frame); setInterval(tick, 1000);
+  setAuto(true); leads.forEach(size); load(0); reserve(); requestAnimationFrame(frame); setInterval(tick, 1000);
+  if (document.fonts) document.fonts.ready.then(resize);
 })();
 </script>
 </body>
