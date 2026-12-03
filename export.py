@@ -38,7 +38,7 @@ def run(db):
     return {"n": len(incs), "right": sum(i["correct"] for i in incs), "exact": tiers.count("exact"),
             "unknown": sum(json.loads(i["verdict"])["cause"] == "unknown" for i in incs),
             "wrong": sum(not i["correct"] and json.loads(i["verdict"])["cause"] != "unknown" for i in incs),
-            "calls": llm[0], "tokens_in": llm[1], "tokens_out": llm[2], "usd": round(llm[3], 4),
+            "calls": llm[0], "tokens_in": llm[1], "tokens_out": llm[2], "tokens": llm[1] + llm[2], "usd": round(llm[3], 4),
             "mean_tokens": round(statistics.mean(cost(db, i["conversation"])["tokens"] for i in incs)),
             "mean_ms": round(statistics.mean(cost(db, i["conversation"])["ms"] for i in incs)),
             "exact_ms": [min(exact_ms), max(exact_ms)]}
@@ -104,6 +104,7 @@ def main():
         "watcher": {"labeled": labeled, "detected": len(delays), "median_delay": round(statistics.median(delays)),
                     "worst_delay": round(max(delays))},
         "memory": run(db), "nomemory": run(nomem), "groups": groups(db),
+        "repeats": {k: sum(g[k] for x, g in groups(db).items() if x != "a") for k in ("n", "exact")},
         "most_common": {"right": max(truths.values()), "n": sum(truths.values()), "causes": len(truths)},
         "meko": {k: tools.get(k, 0) for k in ("context_search", "memory_add", "memory_promote", "conversation_create",
                                                "conversation_add_message", "artifact_put", "knowledgebase_upload_file")},

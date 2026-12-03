@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>seenbefore: charts that remember</title>
+<meta name="description" content="When a service's metrics move strangely, an agent finds the past incident with the same shape in Meko and says what fixed it. Six recorded incidents replay on this page.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@400;500;600;700&family=IBM+Plex+Serif:ital,wght@0,400;0,500;1,400&family=IBM+Plex+Mono:wght@400&display=swap">
+<style>
+/* Calm chart-paper style: navy ink on white grid paper, one yellow marker. */
+:root {
+  --desk: #EDEFF2; --paper: #FFFFFF; --ink: #1B2238; --body: #343B52; --muted: #5C6378; --line: #D5D9E0;
+  --minor: #F6D6D4; --major: #EBAFAC; --marker: #FFE14A; --right: #2C6B3C; --wrong: #B3261E;
+  --sans: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif; --serif: "IBM Plex Serif", Georgia, serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html { scrollbar-gutter: stable; }
+body { margin: 0; background: var(--desk); color: var(--ink); font-family: var(--serif); font-size: 17px; line-height: 1.6; }
+h1, h2, h3, p, dl, dd, figure, ul, ol { margin: 0; }
+button { font: inherit; color: inherit; }
+a { color: inherit; text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-left)); }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 8px 16px; min-height: 64px; padding-block: 12px; font-family: var(--sans); flex-wrap: wrap; }
+.mark { font-weight: 700; font-size: 1.25rem; letter-spacing: -0.01em; text-decoration: none; }
+.top nav { display: flex; gap: 6px 20px; font-size: 0.95rem; color: var(--muted); flex-wrap: wrap; }
+.paper { background-color: var(--paper);
+  background-image: linear-gradient(var(--major) 1px, transparent 1px), linear-gradient(90deg, var(--major) 1px, transparent 1px),
+    linear-gradient(var(--minor) 1px, transparent 1px), linear-gradient(90deg, var(--minor) 1px, transparent 1px);
+  background-size: 40px 40px, 40px 40px, 8px 8px, 8px 8px; background-position: -1px -1px; }
+.sec-h { font-family: var(--sans); font-weight: 600; font-size: clamp(1.7rem, 3.4vw, 2.3rem); line-height: 1.08; letter-spacing: -0.015em; max-width: 32ch; }
+.lede { max-width: 64ch; color: var(--body); margin-top: 10px; }
+code, .code { font-family: var(--mono); font-size: 0.82em; }
+
+/* Title */
+.intro { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 12px 48px; align-items: end; padding-block: 18px 22px; }
+.intro h1 { font-family: var(--sans); font-weight: 700; font-size: clamp(2.6rem, 6vw, 4.4rem); line-height: 0.95; letter-spacing: -0.03em; }
+.intro p { max-width: 64ch; color: var(--body); }
+.intro p a { color: var(--ink); font-family: var(--sans); font-weight: 600; }
+
+/* The replay sheet */
+.sheet { background: var(--paper); border: 1px solid var(--line); box-shadow: 0 18px 40px -28px rgba(27,34,56,.35); }
+.shead { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px 40px; padding: 16px 22px 14px; border-bottom: 1px solid var(--major); }
+.who { font-family: var(--sans); font-size: 0.9rem; color: var(--muted); }
+.story { display: grid; gap: 8px; margin-top: 4px; min-height: 13.5em; font-size: 0.98rem; line-height: 1.5; max-width: 66ch; }
+.story .say { font-style: italic; }
+.wait { color: var(--muted); }
+.cands { list-style: none; padding: 0; display: grid; gap: 2px; font-family: var(--sans); font-size: 0.95rem; }
+.cands b { display: inline-block; min-width: 3.2em; font-variant-numeric: tabular-nums; }
+.cands span { color: var(--muted); }
+.cands .col { background: var(--marker); color: var(--ink); padding: 0 4px; margin-left: 4px; font-size: 0.85rem; }
+.lim { display: flex; align-items: baseline; gap: 12px; margin-top: 6px; font-family: var(--sans); flex-wrap: wrap; }
+.lim span { color: var(--muted); font-size: 0.95rem; }
+.lim strong { font-weight: 700; font-size: 1.6rem; line-height: 1.1; letter-spacing: -0.01em; }
+.fixline { font-family: var(--sans); font-size: 0.95rem; min-height: 1.5em; }
+.meta { display: grid; gap: 6px; align-content: start; font-family: var(--sans); font-size: 0.96rem; }
+.meta div { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 12px; padding-bottom: 6px; border-bottom: 1px solid var(--minor); }
+.meta div:last-child { border-bottom: 0; }
+.meta dt { color: var(--muted); }
+.meta dd { min-height: 1.6em; }
+.meta dd b { font-weight: 600; }
+.ok, .no { font-weight: 500; } .ok { color: var(--right); } .no { color: var(--wrong); }
+.leads { padding: 8px 14px 0; }
+.lead { position: relative; height: 54px; border-bottom: 1px solid rgba(27,34,56,.18); }
+.lead canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.ln { position: absolute; left: 6px; top: 3px; z-index: 1; font-family: var(--sans); font-size: 0.8rem; font-weight: 500; line-height: 1.2; padding: 0 3px;
+  background: linear-gradient(var(--marker), var(--marker)) no-repeat left / 0% 100%; transition: background-size .45s ease; }
+.ln span { font-weight: 400; color: var(--muted); }
+.lead.marked .ln { background-size: 100% 100%; }
+.axis { position: relative; height: 24px; margin: 0 14px 6px; font-family: var(--sans); font-size: 0.78rem; color: var(--muted); }
+.axis span { position: absolute; top: 4px; transform: translateX(-50%); white-space: nowrap; }
+.axis span.on { color: var(--ink); font-weight: 600; }
+.sfoot { display: flex; justify-content: space-between; gap: 8px 24px; flex-wrap: wrap; padding: 9px 22px; border-top: 1px solid var(--major); font-family: var(--sans); font-size: 0.84rem; color: var(--muted); }
+.sfoot i { display: inline-block; width: 26px; height: 11px; background: var(--marker); vertical-align: -1px; margin-right: 6px; }
+.sfoot i.band { background: rgba(27,34,56,.12); margin-left: 12px; }
+.sheets { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; margin-top: 12px; font-family: var(--sans); }
+.sbtn { position: relative; background: none; border: 0; padding: 8px 12px 10px; cursor: pointer; text-align: left; color: var(--muted); font-size: 0.95rem; }
+.sbtn:hover { color: var(--ink); }
+.sbtn[aria-current="true"] { color: var(--ink); font-weight: 600; }
+.sbtn[aria-current="true"]::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 2px; height: 2px; background: linear-gradient(90deg, var(--ink) var(--p, 100%), var(--line) var(--p, 100%)); }
+.play { margin-left: auto; background: var(--paper); border: 1px solid var(--line); border-radius: 4px; padding: 6px 14px; cursor: pointer; font-size: 0.95rem; }
+.play:hover { border-color: var(--ink); }
+
+/* Write-up */
+.block { padding-block: 36px; border-top: 1px solid var(--line); }
+.block:first-of-type { margin-top: 24px; }
+.facts { margin-top: 22px; background: var(--paper); border: 1px solid var(--line); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.facts div { padding: 14px 22px; border-top: 1px solid var(--minor); display: grid; gap: 2px; align-content: start; }
+.facts div:nth-child(-n+2) { border-top: 0; }
+.facts div:nth-child(odd) { border-right: 1px solid var(--minor); }
+.facts div:last-child { grid-column: 1 / -1; border-right: 0; }
+.facts dt { font-family: var(--sans); font-weight: 600; font-size: 1rem; }
+.facts dd { color: var(--body); font-size: 0.95rem; line-height: 1.55; }
+.dh { font-family: var(--sans); font-weight: 600; font-size: 1.15rem; margin-top: 26px; }
+.dh span { font-weight: 400; color: var(--muted); font-size: 0.9rem; }
+.tstats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 14px; border: 1px solid var(--line); background: var(--paper); }
+.tstats div { padding: 10px 14px; border-left: 1px solid var(--minor); font-family: var(--sans); }
+.tstats div:first-child { border-left: 0; }
+.tstats dt { font-size: 1.5rem; font-weight: 700; line-height: 1.1; }
+.tstats dd { font-size: 0.86rem; color: var(--muted); line-height: 1.4; }
+.ucs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; margin-top: 22px; }
+.uc { display: grid; grid-template-rows: auto auto 1fr auto; gap: 10px; border-top: 2px solid var(--ink); padding-top: 12px; }
+.uc h3 { font-family: var(--sans); font-weight: 600; font-size: 1.2rem; line-height: 1.15; }
+.uc .use { font-size: 0.92rem; color: var(--body); line-height: 1.5; }
+.uc .ex { background: var(--paper); border: 1px solid var(--line); border-left: 3px solid var(--major); padding: 10px 12px; display: grid; gap: 4px; align-content: start; }
+.uc .ex .q { font-family: var(--sans); font-weight: 600; font-size: 0.9rem; line-height: 1.3; }
+.uc .ex .a { font-size: 0.88rem; color: var(--body); line-height: 1.45; }
+.uc .claim { font-family: var(--sans); font-size: 0.9rem; color: var(--body); line-height: 1.35; }
+.uc .claim b { display: block; font-size: 1.6rem; line-height: 1.1; color: var(--ink); }
+.arch { margin-top: 20px; background: var(--paper); border: 1px solid var(--line); padding: 14px 16px; }
+.arch img { display: block; width: 100%; height: auto; }
+.tcols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 32px; margin-top: 22px; }
+.tcols article { border-top: 2px solid var(--ink); padding-top: 12px; display: grid; gap: 10px; align-content: start; }
+.tcols h3 { font-family: var(--sans); font-weight: 600; font-size: 1.15rem; line-height: 1.2; }
+.tcols p, .tcols li { font-size: 0.94rem; color: var(--body); }
+.tcols ul { padding-left: 1.1rem; display: grid; gap: 6px; }
+.src { font-family: var(--sans); font-size: 0.82rem; color: var(--muted); }
+.seen { background: var(--paper); border: 1px solid var(--line); font-family: var(--mono); font-size: 0.76rem; line-height: 1.5; padding: 10px 12px; display: grid; gap: 6px; }
+.seen span { font-family: var(--sans); font-size: 0.8rem; color: var(--muted); }
+.seen .txt { background: color-mix(in srgb, var(--marker) 55%, var(--paper)); padding: 0 2px; }
+.fbar { display: grid; gap: 6px; font-family: var(--sans); font-size: 0.84rem; color: var(--body); }
+.fbar div { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr) 3.4rem; gap: 8px; align-items: center; }
+.fbar .t { height: 12px; background: var(--desk); border: 1px solid var(--line); position: relative; }
+.fbar .t i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink); }
+.fbar .t i.hl { background: var(--marker); border-right: 1px solid var(--ink); }
+.fbar b { font-variant-numeric: tabular-nums; text-align: right; }
+.pair2 { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 32px 48px; }
+.pair2 .sec-h { font-size: clamp(1.4rem, 2.6vw, 1.8rem); }
+.pair2 .lede { font-size: 0.95rem; margin-bottom: 16px; }
+.tblwrap { overflow-x: auto; }
+.cmp { width: 100%; border-collapse: collapse; background: var(--paper); border: 1px solid var(--line); font-family: var(--sans); }
+.cmp th, .cmp td { text-align: left; vertical-align: top; padding: 9px 12px; border-top: 1px solid var(--minor); }
+.cmp thead th { font-weight: 500; font-size: 0.86rem; color: var(--muted); border-top: 0; border-bottom: 1px solid var(--major); line-height: 1.3; }
+.cmp tbody th { font-weight: 600; font-size: 0.96rem; line-height: 1.3; }
+.cmp th > span { display: block; font-weight: 400; font-size: 0.82rem; color: var(--muted); line-height: 1.3; margin-top: 2px; }
+.cmp td.n { font-size: 1.02rem; font-variant-numeric: tabular-nums; }
+.cmp .us { background: color-mix(in srgb, var(--marker) 45%, var(--paper)); }
+.cap2 { font-size: 0.88rem; color: var(--muted); margin-top: 8px; }
+.closing { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 40px; margin-top: 20px; }
+.closing h3 { font-family: var(--sans); font-weight: 600; font-size: 1.1rem; margin-bottom: 8px; }
+.closing ul { padding-left: 1.1rem; display: grid; gap: 6px; font-size: 0.95rem; color: var(--body); }
+pre { margin: 0; background: var(--paper); border: 1px solid var(--line); padding: 12px 14px; overflow-x: auto; font-family: var(--mono); font-size: 0.78rem; line-height: 1.6; color: var(--ink); }
+.closing .note { font-size: 0.88rem; color: var(--muted); margin-top: 8px; }
+footer { padding-block: 28px 48px; font-family: var(--sans); font-size: 0.88rem; color: var(--muted); max-width: 90ch; }
+@media (max-width: 900px) {
+  .intro, .shead, .tcols, .closing, .pair2 { grid-template-columns: minmax(0, 1fr); }
+  .facts { grid-template-columns: minmax(0, 1fr); }
+  .facts div:nth-child(odd) { border-right: 0; }
+  .facts div:nth-child(2) { border-top: 1px solid var(--minor); }
+  .ucs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tstats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tstats div { border-top: 1px solid var(--minor); }
+  .tstats div:nth-child(odd) { border-left: 0; }
+}
+@media (max-width: 560px) { .ucs { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) { .cmp th, .cmp td { padding: 8px 6px; } .cmp th > span { display: none; } }
+@media (max-width: 520px) { .shead { padding: 14px 16px; } .sfoot { padding: 9px 16px; } .play { margin-left: 0; } .meta div { grid-template-columns: 6rem minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .ln { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="mark" href="#demo">seenbefore</a>
+    <nav aria-label="Sections"><a href="#demo">Demo</a><a class="live" href="#">Live demo</a><a href="#usecases">Use cases</a><a href="#built">How it is built</a><a href="#results">Results</a><a href="#found">What we found</a><a class="repo" href="#">Code</a></nav>
+  </header>
+
+  <section class="intro" id="demo">
+    <h1>seenbefore</h1>
+    <p>When a service breaks, its charts change shape: latency jumps, errors climb, the wait for a database connection grows. seenbefore reads that shape the way a senior on-call engineer does: "I have seen this before. Last time it was the connection pool." It searches Meko, a context layer for agents, for a past incident with the same shape and says what fixed it. Every fix an engineer confirms is saved, so the next diagnosis is faster, on any service. Below, six recorded incidents from two demo shops play one after another.
+      <a class="live" href="#">Try the live demo</a><span class="vid"> · <a class="video" href="#">Watch the video</a></span> · <a class="repo" href="#">Read the code</a></p>
+  </section>
+
+  <article class="sheet" aria-label="Replay of six recorded incidents">
+    <div class="shead">
+      <div aria-live="polite">
+        <p class="who">What the agents saw and did</p>
+        <div class="story" id="story"></div>
+        <div class="lim"><span>Cause</span><strong id="rcause">…</strong></div>
+        <p class="fixline" id="rfix"></p>
+      </div>
+      <dl class="meta">
+        <div><dt>Incident</dt><dd id="m-inc"></dd></div>
+        <div><dt>How it knew</dt><dd id="m-how"></dd></div>
+        <div><dt>Engineer said</dt><dd id="m-eng"></dd></div>
+        <div><dt>Cost</dt><dd id="m-cost"></dd></div>
+        <div><dt>What was learned</dt><dd id="m-learn"></dd></div>
+        <div><dt>Recording</dt><dd id="m-rec"></dd></div>
+      </dl>
+    </div>
+    <div class="paper">
+      <div class="leads" id="leads"></div>
+      <div class="axis" id="axis"></div>
+    </div>
+    <div class="sfoot"><span><i></i>Highlighted: metrics that left their normal range (the shape codes that are not flat)<i class="band"></i>Grey band: while the fault was on. Dashed line: the watcher opens the incident; solid line: the verdict.</span><span>Simulated faults on two demo services. The engineer is a script that knows which fault was injected.</span></div>
+  </article>
+  <div class="sheets" id="sheets" role="group" aria-label="Recorded incidents"></div>
+
+  <section class="block" id="project">
+    <h2 class="sec-h">The project</h2>
+    <dl class="facts">
+      <div><dt>Problem</dt><dd>On-call engineers solve the same incident again and again. The fix from last time sits in someone's head or in an old ticket, and a new person on another team starts from zero.</dd></div>
+      <div><dt>Who it helps</dt><dd>On-call engineers who watch service dashboards and want a first diagnosis, with the fix that worked before, in the first minute of an incident.</dd></div>
+      <div><dt>What it does</dt><dd>A watcher turns the last seconds of each metric into fixed shape codes and a plain sentence. An investigator looks for a confirmed past incident with the same shape and reuses its cause, or asks a model when nothing matches exactly. When an engineer confirms the cause, a learner saves it as a memory for every service.</dd></div>
+      <div><dt>How it uses Meko</dt><dd>One datapack. The runbook is uploaded once as the knowledge base. Each incident makes one <code>context_search</code>, which returns confirmed memories, collective memory and runbook sections together. A memory is written (<code>memory_add</code>) only after an engineer confirms a cause. When the same cause is confirmed on two services, its memories are promoted to collective memory (<code>memory_promote</code>). Each incident is one Meko conversation with a turn per agent (watcher, investigator, learner), so Meko holds the decision trace; its audit report is stored as an artifact (<code>artifact_put</code>). Meko calls carry the agent's own id, such as <code>learner:shop-a</code> or <code>investigator:shop-b</code>: what learner:shop-a saved, investigator:shop-b finds.</dd></div>
+      <div><dt>Data</dt><dd>Two copies of a small demo web shop (<code>app.py</code>) with five fault types injected on purpose: <span data-n="most_common.n"></span> labeled incidents (<span data-n="most_common.causes"></span> faults × 3, on each of the 2 services), recorded on 3 Dec 2026. Each second the shop logs latency (p95), error share, CPU, memory and database connection wait.</dd></div>
+      <div><dt>Model</dt><dd>OpenAI gpt-4.1-mini, temperature 0, called only when memory has no exact match. Meko's built-in MiniLM search model finds the candidates; a plain rule over the shape codes ranks them.</dd></div>
+      <div><dt>Terms on this page</dt><dd>A <i>shape</i> is how each metric moved: up or down, how much, how fast. The <i>match</i> is the share of the shape two incidents have in common (100% = same on every metric). A <i>memory</i> is one confirmed incident: its shape, cause and fix. <i>Collective memory</i> is memory shared with every service. The <i>runbook</i> is a short document with 8 known causes and their fixes. The <i>tier</i> is how the agent decided: exact (from memory), similar (model + 3 closest memories) or new (model + runbook). The <i>simulated engineer</i> is a script that confirms each incident with the fault that was injected; the agents never see the fault name.</dd></div>
+    </dl>
+    <h3 class="dh">The 30-incident replay, checked <span>(run 6 in RESULTS.md, unless named)</span></h3>
+    <dl class="tstats">
+      <div><dt><span data-n="watcher.detected"></span> of <span data-n="watcher.labeled"></span></dt><dd>faults detected, median delay <span data-n="watcher.median_delay"></span> s</dd></div>
+      <div><dt><span data-n="memory.right"></span> of <span data-n="memory.n"></span></dt><dd>right cause</dd></div>
+      <div><dt><span data-n="memory.exact"></span></dt><dd>answered from memory with no model call</dd></div>
+      <div><dt>0 of 360</dt><dd>pairs with different causes reach the 0.8 match bar (run 4)</dd></div>
+      <div><dt>47 of 47</dt><dd>fixes shown are the runbook's or an engineer's words, never the model's</dd></div>
+    </dl>
+    <h3 class="dh">Meko in that replay, counted <span>(from the log of measure.db)</span></h3>
+    <dl class="tstats">
+      <div><dt data-n="meko.context_search"></dt><dd><code>context_search</code> calls, one per incident</dd></div>
+      <div><dt data-n="meko.memory_add"></dt><dd>memories written (<code>memory_add</code>)</dd></div>
+      <div><dt data-n="meko.memory_promote"></dt><dd><code>memory_promote</code> calls to collective memory</dd></div>
+      <div><dt><span data-n="meko.conversation_create"></span> / <span data-n="meko.conversation_add_message"></span></dt><dd>conversations (32 incidents + 1 setup) / turns</dd></div>
+      <div><dt data-n="meko.artifact_put"></dt><dd>audit reports stored (<code>artifact_put</code>); <span data-n="meko.knowledgebase_upload_file"></span> runbook upload</dd></div>
+    </dl>
+  </section>
+
+  <section class="block" id="usecases">
+    <h2 class="sec-h">Four use cases, one agent loop</h2>
+    <p class="lede">Each is a moment in an on-call shift. The examples are real incidents from the replay; the numbers are from run 6 in RESULTS.md.</p>
+    <div class="ucs">
+      <article class="uc">
+        <h3>A first-time incident</h3>
+        <p class="use">Memory has nothing like it. The model reads the runbook sections Meko returns and picks a cause from the runbook's list.</p>
+        <div class="ex"><p class="q">Incident 1, shop-a: latency, errors and connection wait jump.</p><p class="a" id="ex-new"></p></div>
+        <p class="claim"><b><span data-n="groups.a.right"></span> of <span data-n="groups.a.n"></span> right</b>mean <span data-n="groups.a.mean_tokens"></span> tokens and <span data-n="groups.a.mean_ms" data-f="s"></span> s per incident.</p>
+      </article>
+      <article class="uc">
+        <h3>A repeat</h3>
+        <p class="use">The same shape as a confirmed incident, on every metric. The agent reuses that cause and fix. No model call.</p>
+        <div class="ex"><p class="q">Incident 9, shop-a: only latency goes up.</p><p class="a" id="ex-rep"></p></div>
+        <p class="claim"><b><span data-n="groups.b.right"></span> of <span data-n="groups.b.n"></span> right</b>on repeats on shop-a. <span data-n="repeats.exact"></span> of the <span data-n="repeats.n"></span> repeats answered from memory, with 0 tokens, in <span data-n="memory.exact_ms.0"></span>-<span data-n="memory.exact_ms.1"></span> ms.</p>
+      </article>
+      <article class="uc">
+        <h3>Seen first on another service</h3>
+        <p class="use">shop-b has never had this fault. shop-a has, and an engineer confirmed it there. The memory is found across services.</p>
+        <div class="ex"><p class="q">Incident 17, shop-b: only latency goes up.</p><p class="a" id="ex-other"></p></div>
+        <p class="claim"><b><span data-n="groups.c.right"></span> of <span data-n="groups.c.n"></span> right</b>first time on shop-b, learned on shop-a. Mean <span data-n="groups.c.mean_tokens"></span> tokens, <span data-n="groups.c.mean_ms" data-f="s"></span> s.</p>
+      </article>
+      <article class="uc">
+        <h3>Explain one decision</h3>
+        <p class="use">Every Meko call, model call and decision is logged and can be read in order on the live page's Why view. Each incident gets one audit report, built from that trace and stored in Meko as an artifact.</p>
+        <div class="ex"><p class="q">Why did it say "Slow external service" in incident 2?</p><p class="a" id="ex-why"></p></div>
+        <p class="claim"><b><span data-n="meko.artifact_put"></span> reports</b>one per confirmed incident, in Meko.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="block" id="built">
+    <h2 class="sec-h">How it is built</h2>
+    <p class="lede">Three small agents in one file. The watcher is plain code; the investigator calls the model only when memory has no exact match; the learner writes to Meko only after a person (or, in this demo, the simulated engineer) confirms. Every step is logged twice: in Meko's conversation and in our own SQLite log.</p>
+    <figure class="arch">
+      <img src="architecture.svg" width="1100" height="610" alt="Architecture. Two demo services, shop-a and shop-b (app.py), send one row of metrics per second to the watcher. The watcher, plain code with no model, sends the shape (codes and a sentence) to the investigator, and opens the incident's conversation in Meko. The investigator makes one context_search in Meko, which returns past fixes, collective memory and runbook sections together. Only for the tiers similar and new it sends a prompt to OpenAI gpt-4.1-mini and gets a verdict back, at most one call per incident. It sends the verdict (cause, fix, reason) to the engineer: a person on the live page, or chaos.py's simulated one. The engineer sends the confirmed cause and fix to the learner, which calls memory_add, memory_promote and artifact_put in Meko. Watcher, investigator and learner are our agents in agents.py. Meko is the context layer with one datapack: knowledge base = the runbook, uploaded once; memory = fixes an engineer confirmed; collective memory = shared by every service; conversations = the decision trace, one per incident; artifacts = one audit report per incident. chaos.py sends traffic and faults injected on purpose to the services. Every step of all three agents goes to the SQLite log (store.py): incidents, every Meko and model call, heartbeats. web.py and the dashboard read that log and show the live page with charts, incidents and the Why view, public on port 8080. Everything except OpenAI runs on one small VM with systemd units; only the dashboard port is public.">
+    </figure>
+    <dl class="tstats">
+      <div><dt data-n="python_lines"></dt><dd>lines of Python in the repo, tests and this page's export included</dd></div>
+      <div><dt>0</dt><dd>pip packages: Python's standard library only</dd></div>
+      <div><dt>3</dt><dd>agents: watcher, investigator, learner</dd></div>
+      <div><dt>≤ 1</dt><dd>model call per incident</dd></div>
+      <div><dt>2</dt><dd>logs of every decision: Meko's conversation and our SQLite</dd></div>
+    </dl>
+  </section>
+
+  <section class="block" id="found">
+    <h2 class="sec-h">We tried to break it</h2>
+    <div class="tcols">
+      <article>
+        <h3>Meko's search reads English, not codes.</h3>
+        <div class="seen" aria-label="One shape as codes and as a sentence">
+          <span>codes</span><div id="ex-codes"></div>
+          <span>the same shape as a sentence</span><div class="txt" id="ex-sentence"></div>
+        </div>
+        <p>Searching memory with the codes found the right past incident 1 time in 10. The same shapes as plain sentences: 6 in 10. With a fifth metric, 5 of 15 against 9 of 15. Sentences plus our own rerank by exact codes: 10 of 15. So Meko stores sentences, and we rank its hits by the codes.</p>
+        <div class="fbar" aria-label="Right past incident found first">
+          <div><span>codes</span><span class="t"><i style="width:33.3%"></i></span><b>5/15</b></div>
+          <div><span>sentences</span><span class="t"><i style="width:60%"></i></span><b>9/15</b></div>
+          <div><span>sentences + rerank</span><span class="t"><i class="hl" style="width:66.7%"></i></span><b>10/15</b></div>
+        </div>
+        <span class="src">Runs 1 (10 incidents), 2 and 3 (15 incidents) in RESULTS.md</span>
+      </article>
+      <article>
+        <h3>Two faults, one shape.</h3>
+        <p>Every miss in run 3 was slow_db mixed up with pool_hog. The cause was our simulator: both faults slept while holding a pool connection, so they were one fault under two names. We fixed the simulator (a pool hog now takes every connection), not the scorer.</p>
+        <p>One pair is still honestly hard. "Only latency goes up" fits both "Slow database queries" and "Slow external service" in the runbook. The model alone got slow_db right 3 of 6 times. With memory, 5 of 6: wrong the first time (incident 2), then 5 of 5 after the engineer's correction.</p>
+        <span class="src">Runs 3 and 6; the simulator fix is commit 266b0dd</span>
+      </article>
+      <article>
+        <h3>A shape right after a memory leak.</h3>
+        <p>Incident 13 began while the memory of the leak before it was being freed. So its shape said "memory goes down a lot" next to "errors go up slowly". The agent answered "unknown" (confidence 0.3) rather than guess.</p>
+        <p>With the model switched off, memory used to guess from matches of 50-67% and was wrong 4 times. Now, below a match of 0.8, it says "unknown": 23 of 30 right, 7 unknown, 0 wrong causes.</p>
+        <span class="src">Runs 4 and 6 in RESULTS.md</span>
+      </article>
+    </div>
+  </section>
+
+  <section class="block" id="results">
+    <div class="pair2">
+      <div>
+        <h2 class="sec-h">How it compares</h2>
+        <p class="lede">The same 30 recorded incidents, four ways. Memory adds 2 right answers and about halves the model calls and tokens. The runbook alone is already good on this small demo.</p>
+        <div class="tblwrap">
+          <table class="cmp">
+            <thead><tr><th>Method</th><th>Right</th><th>Wrong / unknown</th><th>Model calls</th><th>Tokens</th><th>Dollars</th></tr></thead>
+            <tbody>
+              <tr><th>Always guess the most common cause<span>each of the <span data-n="most_common.causes"></span> causes appears 6 times</span></th><td class="n"><span data-n="most_common.right"></span>/<span data-n="most_common.n"></span></td><td class="n" id="mc-wrong"></td><td class="n">0</td><td class="n">0</td><td class="n">$0</td></tr>
+              <tr><th>Runbook + model, no memory<span>MEMORY=0, run 6</span></th><td class="n"><span data-n="nomemory.right"></span>/30</td><td class="n"><span data-n="nomemory.wrong"></span> / <span data-n="nomemory.unknown"></span></td><td class="n" data-n="nomemory.calls"></td><td class="n" data-n="nomemory.tokens"></td><td class="n" data-n="nomemory.usd" data-f="usd"></td></tr>
+              <tr><th>Memory only, model switched off<span>run 4, after the fallback fix</span></th><td class="n">23/30</td><td class="n">0 / 7</td><td class="n">0</td><td class="n">0</td><td class="n">$0</td></tr>
+              <tr class="us"><th>seenbefore: memory + model<span>run 6</span></th><td class="n"><b><span data-n="memory.right"></span>/30</b></td><td class="n"><span data-n="memory.wrong"></span> / <span data-n="memory.unknown"></span></td><td class="n" data-n="memory.calls"></td><td class="n" data-n="memory.tokens"></td><td class="n" data-n="memory.usd" data-f="usd"></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div>
+        <h2 class="sec-h">Where memory helps</h2>
+        <p class="lede">seenbefore's 30 incidents by what memory held at the time. Tokens and milliseconds are means per incident, over all Meko and model calls.</p>
+        <div class="tblwrap">
+          <table class="cmp">
+            <thead><tr><th>Group</th><th>n</th><th>Right</th><th>From memory</th><th>Model calls</th><th>Tokens</th><th>ms</th></tr></thead>
+            <tbody id="groups"></tbody>
+          </table>
+        </div>
+        <p class="cap2">From memory: tier exact, no model call. Run 6 in RESULTS.md has the same table.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="limits">
+    <h2 class="sec-h">Limits and next steps</h2>
+    <div class="closing">
+      <div>
+        <h3>What to keep in mind</h3>
+        <ul>
+          <li>A demo world: five fault types and two copies of one small service. The watcher's thresholds are tuned to it.</li>
+          <li>The engineer is a script that knows the injected fault.</li>
+          <li>30 incidents, one run, temperature 0, no error bars.</li>
+          <li>Meko's search model is small, so we rerank its hits by exact codes.</li>
+          <li>The model's reason text can be loose: it once called a runbook section a "past incident".</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Next</h3>
+        <ul>
+          <li>Real incident history from a team's tracker, as confirmed memories.</li>
+          <li>More services and more metrics.</li>
+          <li>Let the watcher wait until the shape of the previous incident has faded (incident 13).</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Reproduce</h3>
+        <pre>meko start
+# record two shops, 15 labeled faults each (~32 min)
+DB=shopa.db PORT=8081 python app.py &amp;
+DB=shopb.db PORT=8082 python app.py &amp;
+DB=shopa.db APP=http://127.0.0.1:8081 python load.py 3 &amp;
+DB=shopb.db APP=http://127.0.0.1:8082 python load.py 3
+# replay through the agents, with and without memory
+python measure.py &amp;&amp; MEMORY=0 python measure.py
+python export.py        # -> docs/replay.js
+python test_shape.py</pre>
+        <p class="note">Every number on this page comes from RESULTS.md or from docs/replay.js, which export.py builds from the logged runs.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>Model: OpenAI gpt-4.1-mini. Context layer: Meko (local, MiniLM search). Faults are injected on purpose into demo services, and the engineer in the replay is simulated.</footer>
+</div>
+
+<script src="replay.js"></script>
+<script>
+(function () {
+  var LIVE = "http://23.95.192.170:8080/live", VIDEO = "", CODE = "https://github.com/m7m2od/seenbefore";
+  var SB = window.SB; if (!SB) return;
+  function q(s) { return document.querySelectorAll(s); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]; }); }
+  function num(v) { return v.toLocaleString("en-US", {maximumFractionDigits: 0}); }
+  function pct(m) { return Math.round(m * 100) + "%"; }
+
+  // ---- links and numbers ----
+  q("a.live").forEach(function (a) { a.href = LIVE; });
+  q("a.repo").forEach(function (a) { a.href = CODE; });
+  q("a.video").forEach(function (a) { a.href = VIDEO; });
+  if (!VIDEO) q(".vid").forEach(function (s) { s.hidden = true; });
+  q("[data-n]").forEach(function (el) {
+    var v = el.dataset.n.split(".").reduce(function (o, k) { return o[k]; }, SB);
+    el.textContent = el.dataset.f === "usd" ? "$" + v.toFixed(4) : el.dataset.f === "s" ? (v / 1000).toFixed(1) : num(v);
+  });
+  document.getElementById("mc-wrong").textContent = (SB.most_common.n - SB.most_common.right) + " / 0";
+  var GROUPS = {a: "First time a cause is seen", b: "Repeat on shop-a", c: "First on shop-b, learned on shop-a", d: "Later repeats on shop-b"};
+  document.getElementById("groups").innerHTML = Object.keys(GROUPS).map(function (g) { var x = SB.groups[g];
+    return "<tr><th>" + GROUPS[g] + "</th><td class=n>" + x.n + "</td><td class=n>" + x.right + "</td><td class=n>" + x.exact +
+      "</td><td class=n>" + x.calls + "</td><td class=n>" + num(x.mean_tokens) + "</td><td class=n>" + num(x.mean_ms) + "</td></tr>"; }).join("");
+  var byId = {}; SB.incidents.forEach(function (s) { byId[s.id] = s; });
+  function verdictText(s) { return "“" + s.cause + ".” " + s.reason; }
+  document.getElementById("ex-new").textContent = verdictText(byId[1]);
+  document.getElementById("ex-rep").textContent = byId[9].reason;
+  document.getElementById("ex-other").textContent = byId[17].reason;
+  document.getElementById("ex-why").textContent = "The model's logged reason: “" + byId[2].reason + "” The engineer corrected it to " + byId[2].engineer + ".";
+  document.getElementById("ex-codes").textContent = byId[2].codes;
+  document.getElementById("ex-sentence").textContent = byId[2].sentence;
+
+  // ---- the replay sheet ----
+  var METRICS = [["p95", "Latency p95", "ms"], ["err", "Errors", "share of requests"], ["cpu", "CPU", "%"],
+                 ["mem", "Memory", "MB"], ["dbwait", "Database connection wait", "ms"]];
+  var FLOOR = {p95: 50, err: 0.05, cpu: 20, mem: 50, dbwait: 50};   // smallest scale top, so a flat metric stays flat on screen
+  var INK = "#1B2238", BAND = "rgba(27,34,56,.10)";
+  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var DRAW = reduce ? 0 : 5000, STEPS = reduce ? [0, 0, 0, 0, 0, 0] : [0, 1200, 2600, 4200, 5600, 6800];
+  var HOLD = reduce ? 20000 : 8000, TOTAL = DRAW + STEPS[5] + HOLD;
+  var TIER = {exact: "<b>From memory</b>, no model call", similar: "<b>Model + 3 closest memories</b>", new: "<b>Model + runbook</b>"};
+  var WAIT = '<span class="wait">…</span>';
+
+  var leadsEl = document.getElementById("leads"), leads = METRICS.map(function (m) {
+    var d = document.createElement("div"); d.className = "lead";
+    d.innerHTML = '<span class="ln">' + m[1] + ' <span></span></span><canvas aria-hidden="true"></canvas>';
+    leadsEl.appendChild(d); return {key: m[0], unit: m[2], el: d, cv: d.querySelector("canvas"), sub: d.querySelector(".ln span")};
+  });
+  var story = document.getElementById("story"), S = null, pos = 0, t0 = 0, auto = true, shown = -2, lastP = -1;
+
+  function size(L) { var b = L.cv.getBoundingClientRect(), r = window.devicePixelRatio || 1;
+    L.cv.width = Math.round(b.width * r); L.cv.height = Math.round(b.height * r); L.w = b.width; L.h = b.height;
+    L.c = L.cv.getContext("2d"); L.c.setTransform(r, 0, 0, r, 0, 0); }
+  function xAt(L, t) { var T = S.ts[S.ts.length - 1]; return 6 + t / T * (L.w - 12); }
+  function draw(L, p) {
+    var c = L.c, v = S.series[L.key], top = Math.max(FLOOR[L.key], Math.max.apply(null, v)), until = p * S.ts[S.ts.length - 1];
+    var y0 = 20, y1 = L.h - 5, x = 0, y = 0;
+    c.clearRect(0, 0, L.w, L.h);
+    var fa = Math.max(0, S.fault[0]), fb = Math.min(until, S.fault[1]);           // the injected fault, as it happens
+    if (fb > fa) { c.fillStyle = BAND; c.fillRect(xAt(L, fa), 0, xAt(L, fb) - xAt(L, fa), L.h); }
+    [[S.opened, [4, 3]], [S.diagnosed, []]].forEach(function (m) {
+      if (until < m[0]) return; c.beginPath(); c.setLineDash(m[1]); c.moveTo(xAt(L, m[0]), 0); c.lineTo(xAt(L, m[0]), L.h);
+      c.strokeStyle = INK; c.lineWidth = 1; c.stroke(); c.setLineDash([]); });
+    c.beginPath();
+    for (var i = 0; i < v.length && S.ts[i] <= until; i++) { x = xAt(L, S.ts[i]); y = y1 - (y1 - y0) * v[i] / top; i ? c.lineTo(x, y) : c.moveTo(x, y); }
+    c.strokeStyle = INK; c.lineWidth = 1.35; c.lineJoin = "round"; c.stroke();
+    if (p < 1) { c.fillStyle = INK; c.beginPath(); c.arc(x, y, 2.6, 0, 6.3); c.fill(); }
+  }
+  function axis() {
+    var T = S.ts[S.ts.length - 1], L = leads[0], marks = [];
+    for (var t = -45; t <= T - S.opened; t += 15) if (t !== 0 && Math.abs(t - 20) > 6) marks.push([S.opened + t, (t > 0 ? "+" : "") + t + " s", ""]);
+    var narrow = L.w < 600;
+    marks.push([S.opened, narrow ? "0: opened" : "0: watcher opens the incident", "on"], [S.diagnosed, narrow ? "+20 s" : "+20 s: verdict", "on"]);
+    document.getElementById("axis").innerHTML = marks.map(function (m) {
+      return '<span class="' + m[2] + '" style="left:' + (xAt(L, m[0]) / L.w * 100) + '%">' + m[1] + "</span>"; }).join("");
+  }
+
+  function load(i) {
+    pos = i; S = SB.incidents[i]; t0 = performance.now(); shown = -2; lastP = -1;
+    leads.forEach(function (L) { var top = Math.max(FLOOR[L.key], Math.max.apply(null, S.series[L.key]));
+      L.sub.textContent = "0 to " + (top < 1 ? top.toFixed(2) : num(top)) + " " + L.unit; L.el.classList.remove("marked"); });
+    document.getElementById("m-inc").innerHTML = "<b>" + S.service + "</b>, incident " + S.id;
+    document.getElementById("m-rec").innerHTML = "Fault injected on purpose: <b>" + S.truth + "</b>. The agents never see this name.";
+    q(".sbtn").forEach(function (b, k) { b.setAttribute("aria-current", k === i ? "true" : "false"); b.style.removeProperty("--p"); });
+    axis(); tick();
+  }
+
+  // Everything on the sheet is a pure function of the time since this incident started.
+  function render(e) {
+    var p = DRAW ? Math.min(1, e / DRAW) : 1, step = -1;
+    if (p !== lastP) { leads.forEach(function (L) { draw(L, p); }); lastP = p; }
+    if (p >= 1) STEPS.forEach(function (at, k) { if (e - DRAW >= at) step = k; });
+    if (step === shown) return;
+    shown = step;
+    var codes = S.codes.split(" ");
+    leads.forEach(function (L, k) { L.el.classList.toggle("marked", step >= 0 && !/:flat$/.test(codes[k])); });
+    var h = step < 0 ? ['<p class="wait">Reading the metrics, one point per second…</p>'] : ["<p>" + esc(S.sentence) + "</p>"];
+    if (step >= 1) h.push('<p class="wait">Searching Meko for the same shape…</p>');
+    if (step >= 2) {
+      h.pop();
+      h.push(S.candidates.length ? '<ul class="cands">' + S.candidates.map(function (c) {
+        return "<li><b>" + pct(c.match) + "</b> " + esc(c.cause) + " <span>learned on " + c.service + ", incident " + c.incident + "</span>" +
+          (c.collective ? '<span class="col">collective memory</span>' : "") + "</li>"; }).join("") + "</ul>" : "");
+      h.push('<p class="wait">' + {exact: "Same shape on every metric as one confirmed incident: reuse its cause.",
+        similar: "Best match " + (S.candidates[0] ? pct(S.candidates[0].match) : "") + ", at or above the 80% bar: the model compares the 3 closest.",
+        new: S.candidates.length ? "Nothing close in memory (none at 80% or more). Reading the runbook." : "Memory is empty for this shape. Reading the runbook."}[S.tier] + "</p>");
+    }
+    if (step >= 3) h.push('<p class="say">' + (S.tier === "exact" ? "" : "The model's reason: ") + "“" + esc(S.reason) + "”</p>");
+    story.innerHTML = h.join("");
+    document.getElementById("rcause").textContent = step >= 3 ? (S.cause === "unknown" ? "Unknown" : S.cause) : "…";
+    document.getElementById("rfix").innerHTML = step < 3 ? "" : S.fix ? "<b>Fix:</b> " + esc(S.fix) : '<span class="wait">No fix: the agent does not know the cause (confidence ' + S.confidence + ").</span>";
+    document.getElementById("m-how").innerHTML = step >= 2 ? TIER[S.tier] : WAIT;
+    document.getElementById("m-eng").innerHTML = step >= 4 ? "<b>" + esc(S.engineer) + "</b> (simulated engineer). " +
+      (S.correct ? '<span class="ok">The agent was right.</span>' : '<span class="no">The agent said ' + esc(S.cause === "unknown" ? "it does not know" : S.cause) + ".</span>") : WAIT;
+    document.getElementById("m-cost").innerHTML = step >= 5 ? num(S.cost.tokens) + " tokens, " + num(S.cost.ms) + " ms, " +
+      (S.cost.calls ? S.cost.calls + " model call" : "no model call") : WAIT;
+    document.getElementById("m-learn").innerHTML = step >= 5 ? (S.learned === "new" ? "New memory saved" : "Already known, nothing new saved") +
+      (S.promoted ? "; <b>promoted to collective memory</b> (cause now confirmed on 2 services)" : "") : WAIT;
+  }
+  function tick() {
+    if (!S) return;
+    var e = performance.now() - t0;
+    if (auto && e > TOTAL) { load((pos + 1) % SB.incidents.length); return; }
+    render(e);
+    var cur = document.querySelector('.sbtn[aria-current="true"]');
+    if (cur) cur.style.setProperty("--p", (auto ? Math.min(1, e / TOTAL) * 100 : 100) + "%");
+  }
+  function frame() { tick(); requestAnimationFrame(frame); }
+
+  var sheets = document.getElementById("sheets"), playBtn;
+  SB.incidents.forEach(function (s, i) { var b = document.createElement("button"); b.type = "button"; b.className = "sbtn"; b.textContent = s.name;
+    b.addEventListener("click", function () { setAuto(false); load(i); }); sheets.appendChild(b); });
+  playBtn = document.createElement("button"); playBtn.type = "button"; playBtn.className = "play"; sheets.appendChild(playBtn);
+  function setAuto(a) { auto = a; playBtn.textContent = a ? "Stay on this incident" : "Play all incidents"; }
+  playBtn.addEventListener("click", function () { setAuto(!auto); if (auto) t0 = performance.now() - Math.min(performance.now() - t0, DRAW + STEPS[5]); });
+
+  // Size canvases outside requestAnimationFrame; rAF never fires in a background tab, so a 1 s timer also advances.
+  function resize() { leads.forEach(size); lastP = -1; if (S) { axis(); render(performance.now() - t0); } }
+  if ("ResizeObserver" in window) new ResizeObserver(resize).observe(leadsEl); else window.addEventListener("resize", resize);
+  setAuto(true); leads.forEach(size); load(0); requestAnimationFrame(frame); setInterval(tick, 1000);
+})();
+</script>
+</body>
+</html>
