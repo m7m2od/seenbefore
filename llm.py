@@ -33,10 +33,10 @@ def ask(agent, conversation, system, user):
         raise RuntimeError(f"daily LLM budget used up ({DAILY_MAX} calls)")
     body = {"model": MODEL, "temperature": 0, "response_format": {"type": "json_object"},
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
-    req = urllib.request.Request("https://api.openai.com/v1/chat/completions", json.dumps(body).encode(),
-                                 headers={"Authorization": f"Bearer {key()}", "Content-Type": "application/json"})
     t = time.perf_counter()
-    try:
+    try:                                            # a missing key is a failed call too, and is logged
+        req = urllib.request.Request("https://api.openai.com/v1/chat/completions", json.dumps(body).encode(),
+                                     headers={"Authorization": f"Bearer {key()}", "Content-Type": "application/json"})
         reply = json.load(urllib.request.urlopen(req, timeout=30))
         text = reply["choices"][0]["message"]["content"]
         answer = json.loads(text)
