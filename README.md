@@ -11,7 +11,16 @@ load.py -> traffic + labeled faults (the answer key) -> metrics.db
 shape.py: window of rows -> fixed codes   "p95:up:3x:step:30s err:flat ..."
                          -> plain sentence "latency goes up a lot (3x), suddenly, for 30s. ..."
 eval.py: sentence -> Meko memory; search with each incident -> is the best other hit the same fault?
+agents.py: /metrics -> watcher -> investigator -> verdict -> engineer confirms -> learner -> Meko memory
+                                  ^ Meko: memories + runbook.md                          |
+                                  +------------------------------------------------------+
 ```
+
+- `agents.py`: the watcher (plain code) opens an incident when metrics leave normal on 2 polls.
+  The investigator searches Meko once. Same shape on every metric as a confirmed past incident ->
+  that cause, no model call. Close -> the model compares the 3 closest. Nothing close -> the model
+  reads the runbook. Confirmed fixes become memories; a cause confirmed on 2 services is shared.
+- `store.py` logs every Meko call, model call and step to SQLite; `measure.py` replays recorded data.
 
 - `app.py`: tiny web app (stdlib only). Faults can be switched on: slow_db, pool_hog,
   cpu_hog, memory_leak, error_burst. Each second it saves p95 latency, error share, CPU, memory.
@@ -22,8 +31,7 @@ eval.py: sentence -> Meko memory; search with each incident -> is the best other
   Meko's search model reads English, not codes, so `sentence()` turns the codes into words.
 - `eval.py`: one number per word style: how often Meko's top hit is the same fault.
 
-Most likely to break: the thresholds in `shape.py` (what counts as "flat", "step", "ramp").
-Real metrics are noisier than our faults.
+Most likely to break: the thresholds in `shape.py` ("flat", "step", "ramp"); real metrics are noisier.
 
 ## Run
 

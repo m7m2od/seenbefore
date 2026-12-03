@@ -62,3 +62,82 @@ Misses after rerank (truth, got): (pool_hog, slow_db) x3, (slow_db, pool_hog) x2
 - Top 5 holding the answer 15/15 is not a leak: each fault has 2 others, and the 6
   slow_db/pool_hog incidents fill each other's top 5. Each incident's own memory is dropped by
   id; the memory text is "incident i: <sentence>", with no fault name.
+
+## Run 4 (3 Dec 2026): the agents on recorded data (watcher, memory, learner)
+The model could not be called (the OpenAI account had no credits), so this run measures only the watcher, the answers taken straight from memory (tier exact) and the fallback. The tiers `similar` and `new` are NOT measured yet.
+
+Data: shopa.db and shopb.db, 15 labeled faults each (5 faults x 3, random strength), recorded 20:34-20:55.
+`measure.py` replays shop-a, then shop-b, through the same `tick`/`investigate`/`learn` code into a fresh
+Meko datapack. A simulated engineer confirms each incident at the end of its fault with the answer key.
+Re-run (both, about 30 s; costs model calls once there are credits):
+```
+uv run --python 3.12 --no-project python measure.py && MEMORY=0 uv run --python 3.12 --no-project python measure.py
+```
+Logs: `measure.db` (memory on), `measure-nomem.db` (memory off).
+
+Guess before (Claude): watcher detects 28/30, 2 false alarms; with memory 26/30 correct, about 8 LLM calls;
+without memory 20/30 correct, 30 LLM calls.
+
+**Watcher** (same in both runs)
+
+| | result |
+|---|---|
+| labeled faults detected | 30/30 |
+| delay from fault start to open | median 9 s, worst 14 s |
+| alarms with no labeled fault | 2 (see below) |
+| noise | 0 |
+
+- The 2 alarms (incidents 16, 32) are real changes, not faults: 42 s after the last fault, load.py stops
+  its traffic, rps goes to 0, and p95 reads 0 ("latency goes down a lot"). The watcher does not look at rps.
+- Change from the brief: no 60 s cooldown. Faults here are only 40 s apart, so the 60 s baseline
+  after an incident always held fault rows, and the cooldown ended 20 s into the next fault. On the first
+  4 faults per service that gave a delay of 44-54 s (longer than the fault) and 1 slow_db called noise.
+  Now: rows from the last incident and 10 s of recovery are not used; 10 clean seconds are enough for a baseline.
+  (A middle version that reused the old baseline gave 2 false alarms: memory stays high after a leak.)
+
+**Thresholds** (match = agreement(j, i) / agreement(j, j), every pair of the 30, codes at diagnosis)
+
+| diagnose after | same-cause pairs (75): =1.0 / >=0.8 / >=0.6 | different-cause pairs (360): =1.0 / >=0.8 / >=0.6 |
+|---|---|---|
+| 10 s | 20 / 66 / 74 | 0 / 0 / 41 |
+| 20 s | 29 / 65 / 74 | 0 / 0 / 43 |
+| 30 s | 32 / 65 / 74 | 0 / 0 / 42 |
+
+- DIAGNOSE_AFTER = 20 s: 29 exact pairs vs 32 at 30 s, but at 30 s the window reaches the fault's end.
+- SIMILAR = 0.8, not 0.6: no different-cause pair reaches 0.8; 43 reach 0.6. 65 of 75 same-cause pairs reach 0.8.
+- No different-cause pair ever has match 1.0, so tier exact cannot pick a wrong cause on this data.
+
+**With memory, by group** (fb = fallback: the model was needed but unavailable; it then takes the best candidate)
+
+| group | n | correct | exact | fallback | model calls ok |
+|---|---|---|---|---|---|
+| a. first time this cause is seen | 5 | 0 | 0 | 5 | not measured |
+| b. repeat on shop-a | 10 | 10 | 4 | 6 | not measured |
+| c. first on shop-b, learned on shop-a | 5 | 5 | 3 | 2 | not measured |
+| d. later repeats on shop-b | 10 | 10 | 6 | 4 | not measured |
+| all | 30 | 25 | 13 | 17 | 0 (17 failed) |
+
+- Tier exact: 13 of 30, right 13/13, no model call, about 60-170 ms (the Meko calls only).
+- Fallback: the best candidate was right 12/12 when a memory of the right cause existed; 0/5 when none did (group a).
+- Memory: 17 memories written, 13 reused (no duplicate written), 9 promote calls (from the first shop-b
+  confirmation of each cause on). Meko context_search: 30 calls, median 73 ms, worst 162 ms.
+- Without memory (MEMORY=0): 0/30 correct; all 30 needed the model (30 failed calls), so this baseline is
+  not measured. Total model cost of both runs: $0.
+- Meko `datapack_metrics` (memory run): sent 246800, saved 185200 tokens (43%), 30 searches, 26 knowledge
+  items (8 runbook sections + promoted memories). These are Meko's estimates (1000 per chunk), not real tokens.
+- Checks: no fault name appears in any Meko or model input (searched the log); no incident had its own memory
+  as a candidate.
+
+**Wrong verdicts** (all 5 are the first time a cause is seen, so memory had nothing of that cause):
+
+| incident | truth | codes | got (fallback) |
+|---|---|---|---|
+| 1 | pool_hog | p95:up:10x:step err:up:3x:ramp dbwait:up:10x:step | unknown (memory empty) |
+| 2 | slow_db | p95:up:10x:step, rest flat | Connection pool exhausted (67%) |
+| 3 | memory_leak | mem:up:3x:ramp, rest flat | Slow database queries (50%) |
+| 4 | cpu_hog | p95:up:1.5x:step cpu:up:3x:ramp | Slow database queries (64%) |
+| 5 | error_burst | err:up:10x:step, rest flat | Connection pool exhausted (50%) |
+
+These are the cases the `new` tier (model + runbook) is for. Seen in the logged prompt for incident 2:
+Meko's search returned the runbook sections "Traffic surge" and "Memory leak", not "Slow database queries".
+The model would still get the 8 cause names in the system prompt, but not the right section's text.
