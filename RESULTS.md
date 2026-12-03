@@ -175,3 +175,68 @@ Result: 23/30, same as before. Incident 13 is still "unknown": the right memory 
 match is 0.64 (below 0.8), because its codes carry the leftover "memory goes down" from the leak before it.
 So the expectation was wrong: the miss is the shape, not the shortlist. Kept limit=20 (same numbers, stable order).
 Checked by re-running `measure.py` (11 s): 30/30 detected, 13 exact (13/13 right), 17 fallbacks, 0 wrong causes.
+
+## Run 6 (3 Dec 2026): the same replay with the model working
+Guess before (Claude, written before run 4): with memory 26/30 correct, about 8 LLM calls; without memory
+20/30 correct, 30 LLM calls.
+
+Same data and commands as run 4 (`measure.py`, then `MEMORY=0 measure.py`), agents.py as of commit 812e34e,
+runbook with the "On the charts:" lines. gpt-4.1-mini, temperature 0. All 47 model calls succeeded.
+Watcher: 30/30 detected, delay median 9 s, worst 14 s, the same 2 alarms when the load generator stops.
+
+**With memory, by group**
+
+| group | n | correct | exact | similar | new | fallback | model calls | mean tokens | mean ms |
+|---|---|---|---|---|---|---|---|---|---|
+| a. first time this cause is seen | 5 | 4 | 0 | 0 | 5 | 0 | 5 | 1333 | 3224 |
+| b. repeat on shop-a | 10 | 9 | 4 | 5 | 1 | 0 | 6 | 492 | 1569 |
+| c. first on shop-b, learned on shop-a | 5 | 5 | 3 | 2 | 0 | 0 | 2 | 282 | 1002 |
+| d. later repeats on shop-b | 10 | 10 | 6 | 3 | 1 | 0 | 4 | 341 | 1257 |
+| all | 30 | 28 | 13 | 10 | 7 | 0 | 17 | 547 | 1646 |
+
+**Without memory** (MEMORY=0: always the runbook, nothing learned): 26/30 correct, 30 model calls,
+mean 1120 tokens and 2543 ms per incident.
+
+| | model calls | tokens in | tokens out | dollars |
+|---|---|---|---|---|
+| with memory | 17 | 14053 | 2352 | $0.0094 |
+| without memory | 30 | 29563 | 4039 | $0.0183 |
+| both runs | 47 | 43616 | 6391 | $0.0277 |
+
+- First time a cause is seen: one Meko search plus one model call with the whole runbook, about 3.2 s and 1333 tokens.
+- A repeat (25 incidents): 13 answered from memory with no model call in 70-190 ms; the other 12 asked the
+  model with the 3 closest memories. Mean 1.3 s and 390 tokens per repeat.
+- Memory saves about half the model calls and tokens. It adds only 2 right answers (28 vs 26), but on
+  the one shape the runbook cannot settle (below) it was 6/6 right where the runbook alone was 3/6.
+- Meko's estimate (`datapack_metrics`, 1000 tokens per knowledge item, not real tokens): with memory
+  426000 sent, 6% saved; without memory 259000 sent, 4% saved.
+- Checks: no fault name in any Meko or model input; no incident had its own memory as a candidate;
+  in all 47 model verdicts the fix shown is the runbook's or the memory's Fix line, never the model's text.
+  28/30 is not from tier exact guessing: no pair of different causes ever has match 1.0 (run 4 table).
+
+**Every wrong verdict**
+
+| run | incident | truth | codes | model said | why |
+|---|---|---|---|---|---|
+| memory | 2 | slow_db | p95:up:10x:step, rest flat | Slow external service | see 1 |
+| memory | 13 | error_burst | err:up:3x:ramp mem:down:3x:step, rest flat | unknown (0.3) | see 2 |
+| no memory | 13 | error_burst | same as above | unknown (0.3) | see 2 |
+| no memory | 17 | slow_db | p95:up:10x:step, rest flat | Slow external service | see 1 |
+| no memory | 22 | slow_db | p95:up:10x:step, rest flat | Slow external service | see 1 |
+| no memory | 29 | slow_db | p95:up:3x:step, rest flat | unknown (0.3) | see 1 |
+
+1. "Only latency goes up" fits two runbook sections: "Slow database queries" and "Slow external service".
+   Our 5 metrics cannot tell them apart (the slow query does not wait for a pool connection, so dbwait stays
+   flat). The model's reason: "without increases in ... database connection wait ... the delay is outside the
+   service itself". That is a fair reading of the runbook. The same codes got "Slow database queries" in
+   incidents 2, 9 and 14 of the no-memory run, so the answer flips with small prompt changes (service name,
+   order of the sections). With memory, once an engineer confirmed incident 2 as a slow query, every later slow_db
+   was right (9, 14, 17, 22 by exact match, 29 by similar).
+2. Incident 13 starts right after a memory leak. The leak's memory is freed in its window, so the codes say
+   "memory goes down a lot" next to "errors go up slowly". No runbook section has memory going down, and
+   the past Bad release memories have errors up suddenly. The model said "unknown" rather than guess. That is an
+   honest answer to codes that mix two incidents; the fix belongs in the watcher, not the prompt.
+
+Seen in a reply without memory (incidents 17, 22): the reason mentions "past incidents like 'Bad release'",
+but no past incidents were in that prompt. The model means the runbook section. The reason text needs care
+before people trust it.
