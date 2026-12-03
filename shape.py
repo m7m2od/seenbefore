@@ -6,9 +6,9 @@ Plain code, no LLM: the same numbers always give the same words.
 """
 from statistics import median
 
-METRICS = ["p95", "err", "cpu", "mem"]
+METRICS = ["p95", "err", "cpu", "mem", "dbwait"]
 # A small floor per metric, so 0 -> 0.2 is not an endless jump.
-FLOOR = {"p95": 5.0, "err": 0.02, "cpu": 5.0, "mem": 5.0}
+FLOOR = {"p95": 5.0, "err": 0.02, "cpu": 5.0, "mem": 5.0, "dbwait": 5.0}
 SIZES = [(10, "10x"), (3, "3x"), (1.5, "1.5x")]
 DURATIONS = [(900, "15m+"), (300, "5m"), (60, "1m"), (30, "30s"), (10, "10s"), (0, "<10s")]
 
@@ -45,7 +45,7 @@ def shape_words(before, window):
 
 
 # Meko's search model reads English, not codes, so we also say the codes in plain words.
-NAMES = {"p95": "latency", "err": "errors", "cpu": "cpu", "mem": "memory"}
+NAMES = {"p95": "latency", "err": "errors", "cpu": "cpu", "mem": "memory", "dbwait": "database connection wait"}
 SIZE_WORDS = {"1.5x": "a little (1.5x)", "3x": "a lot (3x)", "10x": "hugely (10x)"}
 SPEED_WORDS = {"step": "suddenly", "ramp": "slowly", "spike": "in a short spike"}
 

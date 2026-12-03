@@ -11,28 +11,32 @@ faults = {}                      # name -> strength, e.g. {"slow_db": 0.3}
 leak = []                        # memory_leak fault grows this list
 pool = threading.Semaphore(4)    # pretend database connection pool
 lock = threading.Lock()
-requests_this_second = []        # (latency_ms, status)
+requests_this_second = []        # (latency_ms, status, db_wait_ms)
 
 
 def handle(route):
-    """Do pretend work for one request and return the HTTP status."""
+    """Do pretend work for one request. Returns (HTTP status, ms spent waiting for a db connection)."""
     if "cpu_hog" in faults:                                   # busy CPU, seconds per request
         t = time.perf_counter()
         while time.perf_counter() - t < faults["cpu_hog"]:
             pass
     if "memory_leak" in faults:                               # bytes kept per request
         leak.append(bytearray(int(faults["memory_leak"])))
+    wait = 0.0
     if route == "/login":
-        if not pool.acquire(timeout=0.5):
-            return 503                                        # no free connection
+        t = time.perf_counter()
+        got = pool.acquire(timeout=0.5)
+        wait = (time.perf_counter() - t) * 1000
+        if not got:
+            return 503, wait                                  # no free connection
         try:
             time.sleep(faults.get("slow_db", 0.01))           # query time
             time.sleep(faults.get("pool_hog", 0))             # connection held too long
         finally:
             pool.release()
     if route == "/checkout" and random.random() < faults.get("error_burst", 0):
-        return 500
-    return 200
+        return 500, wait
+    return 200, wait
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -44,9 +48,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if url.path not in ("/home", "/login", "/checkout"):
             return self.reply(404, {"error": "no such route"})
         t = time.perf_counter()
-        status = handle(url.path)
+        status, wait = handle(url.path)
         with lock:
-            requests_this_second.append(((time.perf_counter() - t) * 1000, status))
+            requests_this_second.append(((time.perf_counter() - t) * 1000, status, wait))
         self.reply(status, {"ok": status == 200})
 
     def do_POST(self):
@@ -94,8 +98,9 @@ def record():
         lat = sorted(r[0] for r in reqs)
         p95 = lat[int(len(lat) * 0.95)] if lat else 0.0
         err = sum(r[1] >= 500 for r in reqs) / len(reqs) if reqs else 0.0
-        db.execute("INSERT INTO metrics VALUES (?,?,?,?,?,?)",
-                   (time.time(), len(reqs), p95, err, (cpu - last_cpu) * 100, rss_mb()))
+        dbwait = max((r[2] for r in reqs), default=0.0)       # worst wait for a db connection
+        db.execute("INSERT INTO metrics VALUES (?,?,?,?,?,?,?)",
+                   (time.time(), len(reqs), p95, err, (cpu - last_cpu) * 100, rss_mb(), dbwait))
         db.commit()
         last_cpu = cpu
 
@@ -103,14 +108,14 @@ def record():
 def read_metrics(n):
     db = sqlite3.connect(DB)
     rows = db.execute("SELECT * FROM metrics ORDER BY ts DESC LIMIT ?", (n,)).fetchall()
-    cols = ["ts", "rps", "p95", "err", "cpu", "mem"]
+    cols = ["ts", "rps", "p95", "err", "cpu", "mem", "dbwait"]
     return [dict(zip(cols, r)) for r in reversed(rows)]
 
 
 def init_db():
     db = sqlite3.connect(DB)
     db.execute("PRAGMA journal_mode=WAL")
-    db.execute("CREATE TABLE IF NOT EXISTS metrics (ts REAL, rps INT, p95 REAL, err REAL, cpu REAL, mem REAL)")
+    db.execute("CREATE TABLE IF NOT EXISTS metrics (ts REAL, rps INT, p95 REAL, err REAL, cpu REAL, mem REAL, dbwait REAL)")
     db.execute("CREATE TABLE IF NOT EXISTS incidents (start REAL, end REAL, fault TEXT, strength REAL)")
     db.commit()
 

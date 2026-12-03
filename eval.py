@@ -21,7 +21,7 @@ def meko(path, body):
 def incidents(db_path):
     """Yield (fault, codes) for every labeled incident."""
     db = sqlite3.connect(db_path)
-    cols = ["ts", "rps", "p95", "err", "cpu", "mem"]
+    cols = ["ts", "rps", "p95", "err", "cpu", "mem", "dbwait"]
     rows = [dict(zip(cols, r)) for r in db.execute("SELECT * FROM metrics ORDER BY ts")]
     for start, end, fault, _ in db.execute("SELECT * FROM incidents ORDER BY start"):
         before = [r for r in rows if start - 30 <= r["ts"] < start]
