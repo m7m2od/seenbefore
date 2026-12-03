@@ -18,7 +18,9 @@ GIVE_UP = 600               # nobody confirmed in 10 minutes -> unconfirmed, lea
 SIMILAR = 0.8               # best match at or above this -> "similar" tier (see RESULTS.md run 4)
 MEMORY = os.environ.get("MEMORY", "1") != "0"   # MEMORY=0: ignore memory, learn nothing (baseline run)
 RUNBOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "runbook.md")
-CAUSES = re.findall(r"^## (.+)$", open(RUNBOOK).read(), re.M)   # the closed list of causes
+SECTIONS = re.findall(r"^## (.+)\n((?:.+\n?)+)", open(RUNBOOK).read(), re.M)
+CAUSES = [name for name, _ in SECTIONS]                          # the closed list of causes
+FIXES = {name: re.search(r"^Fix: (.+)$", body, re.M)[1] for name, body in SECTIONS}
 
 pack = None                 # Meko datapack id, set by setup()
 watch = {}                  # service -> {"strikes", "incident", "clean_from"}
@@ -176,6 +178,9 @@ def investigate(inc):
                 v["memory"] = None
             if v.get("cause") not in CAUSES:
                 v["cause"] = "unknown"
+            # The fix shown is always text an engineer wrote (memory or runbook), never the model's own.
+            used = next((c for c in cands if c["id"] == v["memory"]), None)
+            v["fix"] = used["fix"] if used else FIXES.get(v["cause"], "")
         except Exception:                       # one attempt only; the error itself is in the log
             wanted, tier = tier, "fallback"
             v = {"verdict": "seen_before" if best else "new", "memory": best and best["id"],
