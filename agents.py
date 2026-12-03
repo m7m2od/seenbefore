@@ -20,7 +20,7 @@ MEMORY = os.environ.get("MEMORY", "1") != "0"   # MEMORY=0: ignore memory, learn
 RUNBOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "runbook.md")
 SECTIONS = re.findall(r"^## (.+)\n((?:.+\n?)+)", open(RUNBOOK).read(), re.M)
 CAUSES = [name for name, _ in SECTIONS]                          # the closed list of causes
-FIXES = {name: re.search(r"^Fix: (.+)$", body, re.M)[1] for name, body in SECTIONS}
+FIXES = {name: (lambda fix: fix[:1].upper() + fix[1:])(re.search(r"^Fix: (.+)$", body, re.M)[1]) for name, body in SECTIONS}
 
 pack = None                 # Meko datapack id, set by setup()
 watch = {}                  # service -> {"strikes", "incident", "clean_from"}; rebuilt from SQLite after a restart
@@ -196,6 +196,9 @@ def investigate(inc):
             # The fix shown is always text an engineer wrote (memory or runbook), never the model's own.
             used = next((c for c in cands if c["id"] == v["memory"]), None)
             v["fix"] = used["fix"] if used else FIXES.get(v["cause"], "")
+            # The model sometimes names a memory by its id ("shop-a (d3b0551a)"). Say which incident it is.
+            for c in cands:
+                v["reason"] = re.sub(r"(?:\bid:? ?)?" + c["id"][:8] + r"[0-9a-f-]*", f"incident {c['incident']}", str(v["reason"]))
         except Exception:                       # one attempt only; the error itself is in the log
             wanted, tier = tier, "fallback"
             close = best if best and best["match"] >= SIMILAR else None   # never guess from a weak match
