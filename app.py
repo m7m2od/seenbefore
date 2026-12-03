@@ -9,7 +9,8 @@ from urllib.parse import urlparse, parse_qs
 DB = os.environ.get("DB", "metrics.db")
 faults = {}                      # name -> strength, e.g. {"slow_db": 0.3}
 leak = []                        # memory_leak fault grows this list
-pool = threading.Semaphore(4)    # pretend database connection pool
+POOL = 4
+pool = threading.Semaphore(POOL) # pretend database connection pool
 lock = threading.Lock()
 requests_this_second = []        # (latency_ms, status, db_wait_ms)
 
@@ -31,12 +32,27 @@ def handle(route):
             return 503, wait                                  # no free connection
         try:
             time.sleep(faults.get("slow_db", 0.01))           # query time
-            time.sleep(faults.get("pool_hog", 0))             # connection held too long
         finally:
             pool.release()
     if route == "/checkout" and random.random() < faults.get("error_burst", 0):
         return 500, wait
     return 200, wait
+
+
+def hog():
+    """pool_hog fault: a background job takes every db connection, keeps them `strength` seconds,
+    then frees them for half a second. Requests queue for a connection; some give up (503)."""
+    while True:
+        hold = faults.get("pool_hog")
+        if not hold:
+            time.sleep(0.2)
+            continue
+        for _ in range(POOL):
+            pool.acquire()
+        time.sleep(hold)
+        for _ in range(POOL):
+            pool.release()
+        time.sleep(0.5)
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -123,6 +139,7 @@ def init_db():
 if __name__ == "__main__":
     init_db()
     threading.Thread(target=record, daemon=True).start()
+    threading.Thread(target=hog, daemon=True).start()
     port = int(os.environ.get("PORT", "8080"))
     print(f"app on :{port}, metrics in {DB}")
     http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
