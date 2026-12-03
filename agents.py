@@ -152,7 +152,7 @@ def investigate(inc):
     """Find the cause: exact memory match (no LLM), similar memories (LLM), or the runbook (LLM)."""
     agent, codes = f"investigator:{inc['service']}", inc["codes"]
     found = meko.call("context_search", query=inc["sentence"], conversation_id=inc["conversation"],
-                      datapack_id=pack, agent_id=agent, limit=5)["results"]
+                      datapack_id=pack, agent_id=agent, limit=20)["results"]
     cands = candidates(found, codes, inc) if MEMORY else []
     runbook = [k["chunk_text"] for k in found["knowledge_base"]
                if k.get("metadata_filters", {}).get("source") != "memory"]
