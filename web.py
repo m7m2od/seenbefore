@@ -94,17 +94,18 @@ def datapack_id():
 
 
 def ops(db):
-    """Health, cost and 'is it getting better' numbers, plain SQL over log and incidents."""
+    """Health, cost and 'is it getting better' numbers, plain SQL over log and incidents.
+    Only rows of agents named like 'watcher:shop-a' count; setup and dashboard calls are left out."""
     today = time.time() - time.time() % 86400            # midnight UTC, same as llm.py
     llm = q(db, "SELECT COUNT(*) calls, SUM(ts>=?) calls_today, SUM(ok=0) errors, SUM(tokens_in) tokens_in,"
                 " SUM(tokens_out) tokens_out, SUM(cost) cost, SUM(CASE WHEN ts>=? THEN cost END) cost_today"
                 " FROM log WHERE kind='llm'", today, today)[0]
     ms = [r["ms"] for r in q(db, "SELECT ms FROM log WHERE kind='llm' AND ok=1")]
     llm.update(p50_ms=pct(ms, .5), p95_ms=pct(ms, .95), budget=BUDGET)
-    mk = q(db, "SELECT COUNT(*) calls, SUM(ok=0) errors FROM log WHERE kind='meko'")[0]
-    ms = [r["ms"] for r in q(db, "SELECT ms FROM log WHERE kind='meko' AND ok=1")]
+    mk = q(db, "SELECT COUNT(*) calls, SUM(ok=0) errors FROM log WHERE kind='meko' AND agent LIKE '%:%'")[0]
+    ms = [r["ms"] for r in q(db, "SELECT ms FROM log WHERE kind='meko' AND agent LIKE '%:%' AND ok=1")]
     mk.update(p50_ms=pct(ms, .5), p95_ms=pct(ms, .95), tools={r["name"]: r["n"] for r in q(
-        db, "SELECT name, COUNT(*) n FROM log WHERE kind='meko' GROUP BY name ORDER BY n DESC")})
+        db, "SELECT name, COUNT(*) n FROM log WHERE kind='meko' AND agent LIKE '%:%' GROUP BY name ORDER BY n DESC")})
     inc = {"total": q(db, "SELECT COUNT(*) n FROM incidents")[0]["n"],
            "status": {r["status"]: r["n"] for r in q(db, "SELECT status, COUNT(*) n FROM incidents GROUP BY status")},
            "tier": {r["t"]: r["n"] for r in q(db, "SELECT json_extract(verdict,'$.tier') t, COUNT(*) n FROM incidents"
@@ -123,7 +124,7 @@ def ops(db):
     chaos = None
     if has_table(db, "chaos"):
         chaos = {r["status"]: r["n"] for r in q(db, "SELECT status, COUNT(*) n FROM chaos GROUP BY status")}
-    last = q(db, "SELECT MAX(ts) t FROM log")[0]["t"]
+    last = q(db, "SELECT MAX(ts) t FROM log WHERE agent LIKE '%:%'")[0]["t"]
     return {"llm": llm, "meko": mk, "incidents": inc, "trend": trend, "memory": memory(), "chaos": chaos,
             "meko_up": meko_up(), "last_log_age_s": round(time.time() - last, 1) if last else None}
 
@@ -228,7 +229,7 @@ def fault(body):
 
 def healthz():
     with ro() as db:
-        last = q(db, "SELECT MAX(ts) t FROM log")[0]["t"]
+        last = q(db, "SELECT MAX(ts) t FROM log WHERE agent LIKE '%:%'")[0]["t"]
     return {"ok": True, "meko": meko_up(), "services": {n: metrics(u) is not None for n, u in SERVICES.items()},
             "last_log_age_s": round(time.time() - last, 1) if last else None}
 
