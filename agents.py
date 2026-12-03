@@ -1,0 +1,286 @@
+"""The seenbefore agents. One Meko conversation per incident = its decision trace.
+
+  metrics rows -> tick (watcher, plain code) -> investigate (memory, then LLM if needed) -> verdict
+  engineer confirms -> learn (memory, collective memory, audit report)
+
+  python agents.py      # poll every service in env SERVICES every 5 s
+"""
+import base64, json, os, re, sys, time, urllib.request
+import llm, meko, store
+from shape import agreement, sentence, shape_words
+
+WINDOW, BASELINE = 20, 60   # compare the last 20 s with the 60 s before them
+DIAGNOSE_AFTER = 20         # seconds after opening before we describe the shape (see RESULTS.md run 4)
+LEAD = 5                    # the shape window starts this many seconds before opening
+MIN_BASE = 10               # fewest normal seconds we compare against (faults can be only 40 s apart)
+RECOVER = 10                # after an incident ends, ignore this many seconds of recovery rows
+GIVE_UP = 600               # nobody confirmed in 10 minutes -> unconfirmed, learn nothing
+SIMILAR = 0.6               # best match at or above this -> "similar" tier (see RESULTS.md run 4)
+MEMORY = os.environ.get("MEMORY", "1") != "0"   # MEMORY=0: ignore memory, learn nothing (baseline run)
+RUNBOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "runbook.md")
+CAUSES = re.findall(r"^## (.+)$", open(RUNBOOK).read(), re.M)   # the closed list of causes
+
+pack = None                 # Meko datapack id, set by setup()
+watch = {}                  # service -> {"strikes", "incident", "clean_from"}
+
+
+def setup(name=None):
+    """Find or create the datapack and upload the runbook once. Returns the datapack id."""
+    global pack
+    pack = meko.datapack(name or os.environ.get("DATAPACK", "seenbefore"))
+    up = meko.call("knowledgebase_upload_file", path=RUNBOOK, datapack_id=pack,
+                   conversation_id=meko.conversation(), agent_id="seenbefore")
+    for _ in range(60):
+        if up.get("already_uploaded") or up.get("state") == "completed":
+            break
+        time.sleep(1)
+        up = meko.call("knowledgebase_document_status", document_key=up["document_key"], datapack_id=pack,
+                       conversation_id=meko.conversation(), agent_id="seenbefore") | {"document_key": up["document_key"]}
+    return pack
+
+
+def turn(inc, agent, input, output, plan, reasoning):
+    """Add one turn to the incident's Meko conversation. Its trace = the Meko calls made since the last turn."""
+    meko.call("conversation_add_message", conversation_id=inc["conversation"], datapack_id=pack,
+              agent_id=f"seenbefore:{inc['service']}", input=input, output=output, plan=plan,
+              reasoning=reasoning, metadata=json.dumps({"agent": agent, "incident": inc["id"]}))
+
+
+# ---------- watcher ----------
+
+def tick(service, rows, now):
+    """One poll of one service. rows: recent metric rows, oldest first, 1 per second. now: the clock."""
+    s = watch.setdefault(service, {"strikes": 0, "incident": None, "clean_from": 0})
+    if s["incident"]:
+        inc = store.get(s["incident"])
+        if inc["status"] == "open" and now >= inc["opened"] + DIAGNOSE_AFTER:
+            diagnose(inc, rows, now)
+        elif inc["status"] in ("resolved", "noise", "unconfirmed"):
+            s.update(incident=None, strikes=0, clean_from=inc["resolved"] + RECOVER)
+        elif now > inc["opened"] + GIVE_UP:
+            store.update(inc["id"], status="unconfirmed", resolved=now)
+            store.step(inc["conversation"], f"watcher:{service}", "unconfirmed",
+                       "Nobody confirmed a cause within 10 minutes. Closed without learning anything.")
+            s.update(incident=None, strikes=0, clean_from=now + RECOVER)
+        return
+    # Rows of the last incident and its first seconds of recovery do not count as normal.
+    clean = [r for r in rows if r["ts"] >= s["clean_from"]]
+    base = [r for r in clean if now - WINDOW - BASELINE <= r["ts"] < now - WINDOW]
+    win = [r for r in clean if r["ts"] >= now - WINDOW]
+    if len(base) < MIN_BASE or len(win) < WINDOW // 2:
+        return                                  # not enough clean data yet
+    codes = shape_words(base, win)
+    moved = any(not c.endswith(":flat") for c in codes.split())
+    s["strikes"] = s["strikes"] + 1 if moved else 0
+    if s["strikes"] >= 2:                       # abnormal on 2 polls in a row
+        s["incident"] = open_incident(service, base, codes, now)
+
+
+def open_incident(service, base, codes, now):
+    cur = store.db().execute("INSERT INTO incidents (service, opened, status, rows) VALUES (?,?,?,?)",
+                             (service, now, "open", json.dumps({"baseline": base})))
+    store.db().commit()
+    iid = cur.lastrowid
+    conv = meko.call("conversation_create", title=f"{service}: incident {iid}", agent_id=f"seenbefore:{service}",
+                     datapack_id=pack, metadata=json.dumps({"incident": iid, "service": service}))["id"]
+    store.update(iid, conversation=conv)
+    store.step(conv, f"watcher:{service}", "opened",
+               f"Metrics left their normal range on 2 checks in a row: {sentence(codes)}")
+    return iid
+
+
+def diagnose(inc, rows, now):
+    """Describe the incident's shape against the frozen baseline, then investigate (or call it noise)."""
+    base = json.loads(inc["rows"])["baseline"]
+    win = [r for r in rows if r["ts"] >= inc["opened"] - LEAD]
+    codes = shape_words(base, win)
+    text = sentence(codes)
+    store.update(inc["id"], rows={"baseline": base, "window": win}, codes=codes, sentence=text)
+    agent = f"watcher:{inc['service']}"
+    if all(c.endswith(":flat") for c in codes.split()):
+        store.update(inc["id"], status="noise", resolved=now)
+        store.step(inc["conversation"], agent, "noise", "Looked again after 20 s: every metric is back to normal. Noise.")
+        turn(inc, agent, f"{len(win)} s of metrics", "noise", ["Compare the window with the normal baseline."],
+             "Every metric is normal again, so this was noise.")
+        return
+    store.step(inc["conversation"], agent, "shape", text)
+    turn(inc, agent, f"{len(win)} s of metrics vs {len(base)} s normal before", text,
+         ["Compare the last seconds with the normal baseline.", "Turn the change into fixed codes and plain words."],
+         f"Codes: {codes}")
+    verdict = investigate(store.get(inc["id"]))
+    store.update(inc["id"], status="diagnosed", diagnosed=now, verdict=verdict)
+
+
+# ---------- investigator ----------
+
+def parse(mid, text, collective):
+    """Read a learned memory back from its plain lines."""
+    get = lambda prefix: next((l[len(prefix):].strip() for l in text.splitlines() if l.startswith(prefix)), "")
+    seen = re.search(r"Seen on (\S+), incident (\d+)", text)
+    return {"id": mid, "cause": get("Cause:"), "fix": get("Fix:"), "codes": get("codes:"),
+            "service": seen and seen[1], "incident": seen and int(seen[2]), "collective": collective, "text": text}
+
+
+def candidates(found, codes, inc):
+    """Memory hits + collective memory hits, scored by code agreement (1.0 = same shape), best first."""
+    out = [parse(m["id"], m["memory"], False) for m in found["memory"]]
+    out += [parse(k["metadata_filters"]["memory_id"], k["chunk_text"], True) for k in found["knowledge_base"]
+            if k.get("metadata_filters", {}).get("source") == "memory"]
+    out = [c for c in out if c["codes"] and (c["service"], c["incident"]) != (inc["service"], inc["id"])]
+    out = list({c["id"]: c for c in out}.values())
+    for c in out:
+        c["match"] = round(agreement(codes, c["codes"]) / agreement(codes, codes), 3)
+    return sorted(out, key=lambda c: -c["match"])       # stable: ties keep Meko's order
+
+
+SYSTEM = f"""You help an on-call engineer of a web shop. A service's metrics just changed shape.
+Pick the most likely cause. Use exactly one of these causes, or "unknown":
+{chr(10).join('- ' + c for c in CAUSES)}
+Reply in JSON with keys: verdict ("seen_before" if a past incident below has the same cause, else "new"),
+memory (the id of that past incident, or null), cause, fix, confidence (0 to 1),
+reason (2-3 plain sentences a non-engineer can follow; name the past incident and service when you used one)."""
+
+
+def show(c):
+    lines = [l for l in c["text"].splitlines() if not l.startswith("codes:")]
+    return f"- id {c['id']} (shape match {c['match']:.0%}):\n  " + "\n  ".join(lines)
+
+
+def investigate(inc):
+    """Find the cause: exact memory match (no LLM), similar memories (LLM), or the runbook (LLM)."""
+    agent, codes = f"investigator:{inc['service']}", inc["codes"]
+    found = meko.call("context_search", query=inc["sentence"], conversation_id=inc["conversation"],
+                      datapack_id=pack, agent_id=agent, limit=5)["results"]
+    cands = candidates(found, codes, inc) if MEMORY else []
+    runbook = [k["chunk_text"] for k in found["knowledge_base"]
+               if k.get("metadata_filters", {}).get("source") != "memory"]
+    best = cands[0] if cands else None
+    sure = {c["cause"] for c in cands if c["match"] == 1.0}
+    if best and best["match"] == 1.0 and len(sure) == 1:
+        tier = "exact"
+        n = len(codes.split())
+        v = {"verdict": "seen_before", "memory": best["id"], "cause": best["cause"], "fix": best["fix"],
+             "confidence": 1.0, "reason": f"Same shape as incident {best['incident']} on {best['service']} "
+             f"(all {n} metrics match). An engineer confirmed that one as: {best['cause']}."}
+    else:
+        tier = "similar" if best and best["match"] >= SIMILAR else "new"
+        user = f"Service: {inc['service']}\nWhat changed: {inc['sentence']}\n"
+        if cands:
+            user += "\nPast confirmed incidents (closest shape first):\n" + "\n".join(map(show, cands[:3])) + "\n"
+        if tier == "new":
+            user += "\nRunbook sections:\n" + "\n\n".join(runbook) + "\n"
+        try:
+            v = llm.ask(agent, inc["conversation"], SYSTEM, user)
+            if v.get("memory") not in [c["id"] for c in cands]:
+                v["memory"] = None
+            if v.get("cause") not in CAUSES:
+                v["cause"] = "unknown"
+        except Exception as e:
+            tier, why = "fallback", str(e).splitlines()[0][:120]
+            v = {"verdict": "seen_before" if best else "new", "memory": best and best["id"],
+                 "cause": best["cause"] if best else "unknown", "fix": best["fix"] if best else "",
+                 "confidence": best["match"] if best else 0.0,
+                 "reason": (f"The model could not be asked ({why}). Falling back to the closest past incident: "
+                            f"incident {best['incident']} on {best['service']} ({best['match']:.0%} same shape)."
+                            if best else f"The model could not be asked ({why}) and nothing similar is in memory.")}
+    v["tier"] = tier
+    v["candidates"] = [{k: c[k] for k in ("id", "match", "cause", "service", "incident", "collective", "text")}
+                       for c in cands[:5]]
+    store.step(inc["conversation"], agent, tier, f"{v['cause']}. {v['reason']}")
+    turn(inc, agent, inc["sentence"], json.dumps({k: v[k] for k in ("verdict", "cause", "fix", "confidence")}),
+         ["Search Meko for past incidents with this shape and the runbook.",
+          "Score each past incident by how many metrics have the same shape.",
+          {"exact": "Same shape on every metric: reuse that confirmed cause, no model call.",
+           "similar": "Close but not the same: ask the model to compare the closest 3.",
+           "new": "Nothing close: ask the model to pick a cause from the runbook.",
+           "fallback": "The model failed: use the closest past incident."}[tier]],
+         v["reason"])
+    return v
+
+
+# ---------- learner ----------
+
+def learn(incident_id, cause, fix, by):
+    """An engineer confirmed (or corrected) the cause. Remember the shape, share it, write the report."""
+    inc = store.get(incident_id)
+    v, svc, conv = json.loads(inc["verdict"]), inc["service"], inc["conversation"]
+    agent, now, mid, action = f"learner:{svc}", store.clock(), None, "nothing learned (memory is off)"
+    correct = v["cause"] == cause
+    if MEMORY:
+        same = [c for c in v["candidates"] if c["cause"] == cause and c["match"] == 1.0]
+        if same:
+            action = f"reused memory {same[0]['id']} (incident {same[0]['incident']} on {same[0]['service']})"
+        else:
+            text = (f"{inc['sentence']}\nCause: {cause}\nFix: {fix}\n"
+                    f"Seen on {svc}, incident {incident_id}. Confirmed by {by}.\ncodes: {inc['codes']}")
+            mid = meko.call("memory_add", text=text, conversation_id=conv, datapack_id=pack, agent_id=agent,
+                            metadata=json.dumps({"service": svc, "incident": incident_id, "cause": cause}))["results"][0]["id"]
+            action = f"saved new memory {mid}"
+        services = {r[0] for r in store.db().execute(
+            "SELECT service FROM incidents WHERE status='resolved' AND cause=?", (cause,))} | {svc}
+        if len(services) >= 2:
+            ids = [mid] if mid else []
+            ids += [c["id"] for c in v["candidates"] if c["cause"] == cause and not c["collective"]]
+            if ids:
+                meko.call("memory_promote", memory_ids=ids, conversation_id=conv, datapack_id=pack, agent_id=agent)
+                action += f"; promoted {len(ids)} to collective memory (cause seen on {len(services)} services)"
+    store.update(incident_id, status="resolved", resolved=now, cause=cause, fix=fix, resolved_by=by,
+                 correct=int(correct), memory_id=mid)
+    store.step(conv, agent, "learned", f"{by} confirmed: {cause}. The investigator was "
+               f"{'right' if correct else 'wrong (it said ' + v['cause'] + ')'}. Then {action}.")
+    turn(store.get(incident_id), agent, f"{by} confirmed: {cause}. Fix: {fix}", action,
+         ["Check if memory already holds this shape with this cause.", "Save or reuse the memory.",
+          "Share it with every service once the cause is confirmed on 2 services."],
+         f"The verdict was {'right' if correct else 'wrong'}.")
+    store.update(incident_id, report=report(incident_id))
+    return action
+
+
+PLAIN = {"context_search": "searched Meko memory and the runbook", "memory_add": "saved a new memory in Meko",
+         "memory_promote": "shared memories with every service (collective memory)",
+         "conversation_create": "opened the incident's Meko conversation",
+         "conversation_add_message": "wrote a step to the Meko conversation"}
+
+
+def report(incident_id):
+    """Audit report in markdown, from our own log rows. Saved in Meko; returns its content hash."""
+    inc = store.get(incident_id)
+    v = json.loads(inc["verdict"])
+    out = [f"# Incident {incident_id} on {inc['service']}", "",
+           f"- What changed: {inc['sentence']}", f"- Verdict ({v['tier']}): {v['cause']}. {v['reason']}",
+           f"- Confirmed by {inc['resolved_by']}: {inc['cause']} ({'verdict right' if inc['correct'] else 'verdict wrong'})",
+           f"- Fix: {inc['fix']}", "", "| time | agent | what happened |", "|---|---|---|"]
+    for r in store.db().execute("SELECT * FROM log WHERE conversation=? ORDER BY id", (inc["conversation"],)):
+        if r["kind"] == "step":
+            what = r["output"]
+        elif r["kind"] == "llm":
+            what = f"asked {r['name']} ({r['tokens_in']} tokens in, {r['tokens_out']} out, {r['ms']:.0f} ms)" \
+                   if r["ok"] else f"asked {r['name']}, but the call failed"
+        else:
+            what = f"{PLAIN.get(r['name'], r['name'])} ({r['ms']:.0f} ms{'' if r['ok'] else ', failed'})"
+        out.append(f"| {time.strftime('%H:%M:%S', time.localtime(r['ts']))} | {r['agent']} | {what} |")
+    text = "\n".join(out) + "\n"
+    return meko.call("artifact_put", filename=f"incident-{incident_id}.md", content_type="text/markdown",
+                     content_base64=base64.b64encode(text.encode()).decode(), conversation_id=inc["conversation"],
+                     datapack_id=pack, agent_id=f"learner:{inc['service']}")["content_hash"]
+
+
+def main():
+    """Poll every service every 5 s. Engineers confirm through learn() (the dashboard, next step)."""
+    services = dict(s.split("=", 1) for s in os.environ.get(
+        "SERVICES", "shop-a=http://127.0.0.1:8081,shop-b=http://127.0.0.1:8082").split(","))
+    setup()
+    print(f"watching {', '.join(services)} into datapack {pack}", flush=True)
+    while True:
+        for name, url in services.items():
+            try:
+                rows = json.load(urllib.request.urlopen(f"{url}/metrics?n=120", timeout=5))
+                tick(name, rows, time.time())
+            except Exception as e:                  # never crash the loop
+                store.step(None, f"watcher:{name}", "error", repr(e))
+                print(name, repr(e), file=sys.stderr, flush=True)
+        time.sleep(5)
+
+
+if __name__ == "__main__":
+    main()
