@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS incidents (
 CREATE TABLE IF NOT EXISTS log (
   id INTEGER PRIMARY KEY, ts REAL, conversation TEXT, agent TEXT, kind TEXT, name TEXT,
   ms REAL, ok INTEGER, tokens_in INTEGER, tokens_out INTEGER, cost REAL, input TEXT, output TEXT);
+-- the dashboard reads the log of each of the last 50 incidents every 2 s; without it each read scans the whole log
+CREATE INDEX IF NOT EXISTS log_conversation ON log (conversation);
 CREATE TABLE IF NOT EXISTS chaos (id INTEGER PRIMARY KEY, ts REAL, service TEXT, fault TEXT, strength REAL,
   by TEXT,       -- schedule | visitor
   status TEXT,   -- requested -> running -> done | missed
