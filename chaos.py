@@ -6,8 +6,9 @@
        answer key (agents.learn) -> fault off (done)
 
 Fault requests come only from the `chaos` table: the dashboard adds rows (by='visitor'), the schedule
-here adds one every CHAOS_EVERY seconds (by='schedule'). The simulated engineer is NOT an agent: it
-reads the answer key, which no agent may see.
+here adds one every CHAOS_EVERY seconds (by='schedule'). One fault at a time on the whole server: two memory
+leaks at once (one per shop) could pass the slice's 560 MB cap, and the kernel would kill Meko. The simulated
+engineer is NOT an agent: it reads the answer key, which no agent may see.
 
   SERVICES=shop-a=http://127.0.0.1:8081,shop-b=http://127.0.0.1:8082 OPS_DB=live.db python chaos.py
   env: CHAOS_EVERY (600 s), ENGINEER_DELAY (20 s), FAULT_SCALE (1.0, for memory_leak and cpu_hog only),
@@ -57,10 +58,11 @@ def finish(row, status, why):
 
 
 def schedule(now):
-    """Add one fault request for a random quiet service: no fault queued or running, no open incident,
-    and the last incident closed long enough ago that the watcher has a normal baseline again."""
+    """Add one fault request for a random quiet service: no fault queued or running on ANY service, no open
+    incident, and the last incident closed long enough ago that the watcher has a normal baseline again."""
+    if store.db().execute("SELECT 1 FROM chaos WHERE status IN ('requested','running')").fetchone():
+        return False                            # one fault at a time on the whole server
     busy = {r[0] for r in store.db().execute(
-        "SELECT service FROM chaos WHERE status IN ('requested','running') UNION "
         "SELECT service FROM incidents WHERE status IN ('open','diagnosed') OR resolved > ?", (now - QUIET,))}
     quiet = [s for s in SERVICES if s not in busy]
     if not quiet:
@@ -142,8 +144,11 @@ def main():
             try:
                 if now >= due and schedule(now):
                     due = now + EVERY * random.uniform(0.8, 1.2)
-                for row in store.db().execute("SELECT * FROM chaos WHERE status='requested' ORDER BY id").fetchall():
-                    start(row, now)
+                # One fault at a time: start the oldest request only when nothing runs. The others wait in order.
+                if not store.db().execute("SELECT 1 FROM chaos WHERE status='running'").fetchone():
+                    row = store.db().execute("SELECT * FROM chaos WHERE status='requested' ORDER BY id").fetchone()
+                    if row:
+                        start(row, now)
                 for row in store.db().execute("SELECT * FROM chaos WHERE status='running' ORDER BY id").fetchall():
                     follow(row, now)
                 store.beat("chaos")

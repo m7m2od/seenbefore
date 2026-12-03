@@ -220,8 +220,10 @@ def fault(body):
     try:
         db.execute("CREATE TABLE IF NOT EXISTS chaos (id INTEGER PRIMARY KEY, ts REAL, service TEXT, fault TEXT,"
                    " strength REAL, by TEXT, status TEXT, incident INTEGER)")
-        if db.execute("SELECT 1 FROM chaos WHERE service=? AND status IN ('requested','running')", (svc,)).fetchone():
-            raise Bad(429, f"A fault is already queued or running on {svc}. Wait for it to finish.")
+        # One fault at a time on the whole server: two memory leaks at once could pass the 560 MB cap (chaos.py).
+        busy = db.execute("SELECT service FROM chaos WHERE status IN ('requested','running') ORDER BY id").fetchone()
+        if busy:
+            raise Bad(429, f"A fault is already running on {busy[0]}. One at a time: try again when it is done.")
         if db.execute("SELECT 1 FROM incidents WHERE service=? AND status IN ('open','diagnosed')", (svc,)).fetchone():
             raise Bad(429, f"{svc} has an open incident. Wait until it is resolved.")
         last = db.execute("SELECT MAX(ts) FROM chaos WHERE service=?", (svc,)).fetchone()[0]
