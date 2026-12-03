@@ -156,7 +156,7 @@ def state():
             services.append({"name": name, "up": rows is not None, "rows": rows or [],
                              "incident": open_[0]["id"] if open_ else None,
                              "opened": open_[0]["opened"] if open_ else None})
-        return {"now": time.time(), "public": PUBLIC, "causes": list(runbook()), "faults": list(load.FAULTS),
+        return {"now": time.time(), "public": PUBLIC, "causes": list(runbook()), "read_only": READ_ONLY if PUBLIC else None, "faults": list(load.FAULTS),
                 "services": services, "incidents": incidents, "ops": ops(db)}
 
 
@@ -186,13 +186,18 @@ def report(i):
     return base64.b64decode(a["content_base64"])
 
 
+READ_ONLY = "This public demo is read-only. A simulated engineer confirms incidents here."
+
+
 def resolve(body):
+    if PUBLIC:
+        raise Bad(403, READ_ONLY)
     i, cause, fix = body.get("id"), body.get("cause"), body.get("fix")
     book = runbook()
     if not isinstance(i, int) or cause not in book:
         raise Bad(400, "Send an incident id and one of the runbook causes.")
-    if PUBLIC or not isinstance(fix, str) or not fix.strip():
-        fix = book[cause]                 # public page: no free text from strangers reaches memory
+    if not isinstance(fix, str) or not fix.strip():
+        fix = book[cause]                 # no fix typed: use the runbook's
     with ro() as db:
         row = q(db, "SELECT status FROM incidents WHERE id=?", i)
     if not row:

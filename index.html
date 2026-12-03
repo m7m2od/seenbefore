@@ -380,13 +380,15 @@ function renderWhy(inc) {
     const who = /simul/i.test(inc.resolved_by || "") ? "the simulated engineer (a script, not a person)" : inc.resolved_by === "human" ? "a person" : (inc.resolved_by || "someone");
     engineer = el("div", {}, el("p", {class: inc.correct ? "good" : "bad", text: inc.correct ? "Confirmed: the agent was right." : `Corrected: the agent said "${v ? v.cause : "?"}", the right cause was "${inc.cause}".`}),
       el("p", {}, "Answered by ", who, ". Fix: ", inc.fix || "–"));
+  } else if (inc.status === "diagnosed" && S.public) {
+    engineer = el("p", {class: "muted", text: S.read_only});
   } else if (inc.status === "diagnosed") {
     const sel = el("select", {"aria-label": "cause"}, ...S.causes.map(c => el("option", {value: c, text: c})));
     if (v && S.causes.includes(v.cause)) sel.value = v.cause;
     const fix = el("textarea", {rows: 2, cols: 60, "aria-label": "fix"}); fix.value = (v && v.fix) || "";
     const msg = el("div", {class: "msg"});
     engineer = el("div", {}, el("p", {text: "Is this right? Pick the real cause and confirm. The answer is saved to shared memory."}),
-      el("div", {}, sel), S.public ? el("p", {class: "muted", text: "The fix text comes from the runbook."}) : el("div", {style: "margin-top:6px"}, fix),
+      el("div", {}, sel), el("div", {style: "margin-top:6px"}, fix),
       el("button", {style: "margin-top:6px", text: "Confirm cause", onclick: async () => {
         msg.textContent = "Saving…";
         const r = await post("/api/resolve", {id: inc.id, cause: sel.value, fix: fix.value});
