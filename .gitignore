@@ -1,4 +1,11 @@
 *.db*
+# kept: the recorded runs behind RESULTS.md and docs/replay.js (metrics of both shops, the two replays, the live run)
+!shopa.db
+!shopb.db
+!measure.db
+!measure-nomem.db
+!live.db
+*.log
 __pycache__/
 .venv/
 .env
