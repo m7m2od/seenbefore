@@ -23,7 +23,7 @@ CAUSES = [name for name, _ in SECTIONS]                          # the closed li
 FIXES = {name: re.search(r"^Fix: (.+)$", body, re.M)[1] for name, body in SECTIONS}
 
 pack = None                 # Meko datapack id, set by setup()
-watch = {}                  # service -> {"strikes", "incident", "clean_from"}
+watch = {}                  # service -> {"strikes", "incident", "clean_from"}; rebuilt from SQLite after a restart
 
 
 def setup(name=None):
@@ -50,20 +50,32 @@ def turn(inc, agent, input, output, plan, reasoning):
 
 # ---------- watcher ----------
 
+def restore(service):
+    """Watcher state from SQLite: the incident still open or diagnosed, and where normal rows start again."""
+    live = store.db().execute("SELECT id FROM incidents WHERE service=? AND status IN ('open','diagnosed')"
+                              " ORDER BY id DESC", (service,)).fetchone()
+    last = store.db().execute("SELECT MAX(resolved) FROM incidents WHERE service=?", (service,)).fetchone()[0]
+    return {"strikes": 0, "incident": live and live[0], "clean_from": (last or 0) + RECOVER}
+
+
 def tick(service, rows, now):
     """One poll of one service. rows: recent metric rows, oldest first, 1 per second. now: the clock."""
-    s = watch.setdefault(service, {"strikes": 0, "incident": None, "clean_from": 0})
+    s = watch.get(service) or watch.setdefault(service, restore(service))
     if s["incident"]:
         inc = store.get(s["incident"])
-        if inc["status"] == "open" and now >= inc["opened"] + DIAGNOSE_AFTER:
-            diagnose(inc, rows, now)
-        elif inc["status"] in ("resolved", "noise", "unconfirmed"):
+        if not inc["conversation"]:             # Meko was down (or we died) right after the incident opened
+            trace(service, inc["id"], "Metrics left their normal range on 2 checks in a row "
+                  "(this step is late: Meko or the agents were down when the incident opened).")
+            inc = store.get(inc["id"])
+        if inc["status"] in ("resolved", "noise", "unconfirmed"):
             s.update(incident=None, strikes=0, clean_from=inc["resolved"] + RECOVER)
         elif now > inc["opened"] + GIVE_UP:
             store.update(inc["id"], status="unconfirmed", resolved=now)
             store.step(inc["conversation"], f"watcher:{service}", "unconfirmed",
                        "Nobody confirmed a cause within 10 minutes. Closed without learning anything.")
             s.update(incident=None, strikes=0, clean_from=now + RECOVER)
+        elif inc["status"] == "open" and now >= inc["opened"] + DIAGNOSE_AFTER:
+            diagnose(inc, rows, now)
         return
     # Rows of the last incident and its first seconds of recovery do not count as normal.
     clean = [r for r in rows if r["ts"] >= s["clean_from"]]
@@ -75,20 +87,19 @@ def tick(service, rows, now):
     moved = any(not c.endswith(":flat") for c in codes.split())
     s["strikes"] = s["strikes"] + 1 if moved else 0
     if s["strikes"] >= 2:                       # abnormal on 2 polls in a row
-        s["incident"] = open_incident(service, base, codes, now)
+        cur = store.db().execute("INSERT INTO incidents (service, opened, status, rows) VALUES (?,?,?,?)",
+                                 (service, now, "open", json.dumps({"baseline": base})))
+        store.db().commit()
+        s["incident"] = cur.lastrowid           # set before calling Meko, so a Meko error cannot open it twice
+        trace(service, s["incident"], f"Metrics left their normal range on 2 checks in a row: {sentence(codes)}")
 
 
-def open_incident(service, base, codes, now):
-    cur = store.db().execute("INSERT INTO incidents (service, opened, status, rows) VALUES (?,?,?,?)",
-                             (service, now, "open", json.dumps({"baseline": base})))
-    store.db().commit()
-    iid = cur.lastrowid
+def trace(service, iid, why):
+    """Create the incident's Meko conversation (its decision trace) and log why it was opened."""
     conv = meko.call("conversation_create", title=f"{service}: incident {iid}", agent_id=f"seenbefore:{service}",
                      datapack_id=pack, metadata=json.dumps({"incident": iid, "service": service}))["id"]
     store.update(iid, conversation=conv)
-    store.step(conv, f"watcher:{service}", "opened",
-               f"Metrics left their normal range on 2 checks in a row: {sentence(codes)}")
-    return iid
+    store.step(conv, f"watcher:{service}", "opened", why)
 
 
 def diagnose(inc, rows, now):
@@ -209,8 +220,26 @@ def investigate(inc):
 # ---------- learner ----------
 
 def learn(incident_id, cause, fix, by):
-    """An engineer confirmed (or corrected) the cause. Remember the shape, share it, write the report."""
+    """An engineer confirmed (or corrected) the cause. Remember the shape, share it, write the report.
+    Safe when two processes confirm at once: only the first one to claim the incident does anything."""
+    claim = store.db().execute("UPDATE incidents SET resolved_by=? WHERE id=? AND status='diagnosed'"
+                               " AND resolved_by IS NULL", (by, incident_id))
+    store.db().commit()
     inc = store.get(incident_id)
+    if claim.rowcount == 0:
+        why = f"Incident {incident_id} is {inc['status']}" + (f", confirmed by {inc['resolved_by']}" if inc["resolved_by"]
+                                                              else "") + f". Did nothing for {by}."
+        store.step(inc["conversation"], f"learner:{inc['service']}", "skipped", why)
+        return why
+    try:
+        return _learn(inc, cause, fix, by)
+    except Exception:
+        store.update(incident_id, resolved_by=None)     # let someone confirm it again
+        raise
+
+
+def _learn(inc, cause, fix, by):
+    incident_id = inc["id"]
     v, svc, conv = json.loads(inc["verdict"]), inc["service"], inc["conversation"]
     agent, now, mid, action = f"learner:{svc}", store.clock(), None, "nothing learned (memory is off)"
     correct = v["cause"] == cause
@@ -273,20 +302,51 @@ def report(incident_id):
                      datapack_id=pack, agent_id=f"learner:{inc['service']}")["content_hash"]
 
 
-def main():
-    """Poll every service every 5 s. Engineers confirm through learn() (the dashboard, next step)."""
-    services = dict(s.split("=", 1) for s in os.environ.get(
+def services():
+    return dict(s.split("=", 1) for s in os.environ.get(
         "SERVICES", "shop-a=http://127.0.0.1:8081,shop-b=http://127.0.0.1:8082").split(","))
-    setup()
-    print(f"watching {', '.join(services)} into datapack {pack}", flush=True)
+
+
+def problem(trouble, agent, what):
+    """Log a failure once (one step row, ok=0) and again when it changes or ends. Never raises."""
+    if trouble.get(agent) == what:
+        return
+    trouble[agent] = what
+    try:
+        store.log(None, agent, "step", "error" if what else "recovered", output=what or "Working again.", ok=not what)
+    except Exception as e:
+        print("could not log:", repr(e), file=sys.stderr, flush=True)
+    print(time.strftime("%H:%M:%S"), agent, what or "working again", file=sys.stderr, flush=True)
+
+
+def main():
+    """Poll every service every 5 s. Engineers confirm through learn() (the dashboard or chaos.py).
+    Nothing here may stop the loop: every failure is logged in plain words and we try again in 5 s."""
+    trouble = {}
+    while pack is None:
+        try:
+            setup()
+            problem(trouble, "seenbefore", None)
+        except Exception as e:
+            problem(trouble, "seenbefore", f"Could not reach Meko to set up, trying again in 5 s: {e!r}"[:500])
+            time.sleep(5)
+    print(f"watching {', '.join(services())} into datapack {pack}", flush=True)
     while True:
-        for name, url in services.items():
+        for name, url in services().items():
             try:
                 rows = json.load(urllib.request.urlopen(f"{url}/metrics?n=120", timeout=5))
+            except Exception as e:
+                problem(trouble, f"watcher:{name}", f"Could not read the metrics of {name}: {e!r}"[:500])
+                continue
+            try:
                 tick(name, rows, time.time())
-            except Exception as e:                  # never crash the loop
-                store.step(None, f"watcher:{name}", "error", repr(e))
-                print(name, repr(e), file=sys.stderr, flush=True)
+                problem(trouble, f"watcher:{name}", None)
+            except Exception as e:              # Meko down, model error, database locked, a bad row ...
+                problem(trouble, f"watcher:{name}", f"Watching {name} failed, trying again in 5 s: {e!r}"[:500])
+        try:
+            store.beat("agents")
+        except Exception as e:
+            problem(trouble, "seenbefore", f"Could not write the heartbeat: {e!r}"[:500])
         time.sleep(5)
 
 
