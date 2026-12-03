@@ -1,0 +1,21 @@
+[Unit]
+Description=seenbefore demo shop a (127.0.0.1:8081)
+
+[Service]
+User=seenbefore
+Group=seenbefore
+Slice=seenbefore.slice
+WorkingDirectory=/opt/seenbefore/app
+Environment=HOME=/opt/seenbefore PATH=/opt/seenbefore/.local/bin:/usr/bin:/bin PYTHONUNBUFFERED=1
+Environment=PORT=8081 DB=/opt/seenbefore/data/shop-a.db
+ExecStart=/usr/bin/python3 app.py
+Restart=always
+RestartSec=5
+Nice=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/seenbefore
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

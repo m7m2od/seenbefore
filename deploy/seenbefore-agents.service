@@ -1,0 +1,23 @@
+[Unit]
+Description=seenbefore agents (watcher, investigator, learner)
+After=seenbefore-meko.service seenbefore-shop-a.service seenbefore-shop-b.service
+
+[Service]
+User=seenbefore
+Group=seenbefore
+Slice=seenbefore.slice
+WorkingDirectory=/opt/seenbefore/app
+Environment=HOME=/opt/seenbefore PATH=/opt/seenbefore/.local/bin:/usr/bin:/bin PYTHONUNBUFFERED=1
+Environment=OPS_DB=/opt/seenbefore/data/seenbefore.db SERVICES=shop-a=http://127.0.0.1:8081,shop-b=http://127.0.0.1:8082 DATAPACK=seenbefore
+Environment=LLM_DAILY_MAX=300
+ExecStart=/usr/bin/python3 agents.py
+Restart=always
+RestartSec=5
+Nice=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/seenbefore
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
