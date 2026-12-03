@@ -1,52 +1,249 @@
 # seenbefore
 
-Charts that remember. When a metric chart moves in a strange way, find the past incident
-with the same shape, and what fixed it.
+Charts that remember: when a service's metrics move in a strange way, an agent finds the past incident with the
+same shape in Meko and says what fixed it. Every fix an engineer confirms makes the next diagnosis faster, on any
+service.
+
+Write-up: PAGE_URL · Live dashboard: LIVE_URL · Video: VIDEO_URL · Screenshots: [dashboard](docs/dashboard.png),
+[the Why view](docs/why.png)
+
+One real verdict (Run 6 replay, incident 17, logged in `measure.db`):
+
+```
+shop-b, incident 17: latency goes up hugely (10x), suddenly, for 10s. errors, cpu, memory, database connection wait stay normal.
+Verdict (tier exact, from memory, no model call): Slow database queries
+Why: Same shape as incident 2 on shop-a (all 5 metrics match). An engineer confirmed that one as: Slow database queries.
+Fix: Find the slow query and add the missing index or roll back the change.
+```
+
+shop-b had never seen this fault. shop-a had, and on incident 2 the model got it wrong ("Slow external service");
+the engineer corrected it. shop-b then reused that correction. (The engineer in this replay is a script, see
+"Limits".)
+
+## The problem
+
+On-call engineers solve the same incident again and again. The fix from last time sits in someone's head or in an
+old ticket. And what one service's team learned never reaches the team of the next service, which starts from zero.
+
+## What it does
+
+- Watches the metrics of each service (latency, errors, CPU, memory, database connection wait).
+- When they leave their normal range, describes the shape in fixed codes and in one plain sentence.
+- Searches Meko once for past confirmed incidents with that shape, plus the runbook.
+- Same shape on every metric as a confirmed incident: reuses its cause and fix, no model call.
+- Otherwise asks a model (gpt-4.1-mini) to pick a cause from the runbook's closed list.
+- Saves a fix as a memory only after a person confirms it; a cause confirmed on 2 services is shared with all.
+- Logs every step, Meko call and model call in SQLite, writes each agent's turn to a Meko conversation, and stores
+  an audit report per incident.
 
 ## How it works
 
 ```
-app.py  -> 1 row of metrics per second -> metrics.db
-load.py -> traffic + labeled faults (the answer key) -> metrics.db
-shape.py: window of rows -> fixed codes   "p95:up:3x:step:30s err:flat ..."
-                         -> plain sentence "latency goes up a lot (3x), suddenly, for 30s. ..."
-eval.py: sentence -> Meko memory; search with each incident -> is the best other hit the same fault?
-agents.py: /metrics -> watcher -> investigator -> verdict -> engineer confirms -> learner -> Meko memory
-                                  ^ Meko: memories + runbook.md                          |
-                                  +------------------------------------------------------+
+service -> watcher -> investigator -> engineer -> learner -> Meko
+ app.py    (code)     Meko search,     confirms    memory_add, memory_promote,
+                      model if needed  the cause   audit report (artifact)
 ```
 
-- `agents.py`: the watcher (plain code) opens an incident when metrics leave normal on 2 polls.
-  The investigator searches Meko once. Same shape on every metric as a confirmed past incident ->
-  that cause, no model call. Close -> the model compares the 3 closest. Nothing close -> the model
-  reads the runbook. Confirmed fixes become memories; a cause confirmed on 2 services is shared.
-- `store.py` logs every Meko call, model call and step to SQLite; `measure.py` replays recorded data.
-- `chaos.py` (live demo): traffic to every service; fault requests from the `chaos` table (schedule or
-  dashboard) -> fault on -> watcher opens an incident -> a clearly labeled simulated engineer confirms
-  with the answer key -> fault off. A fault is never on longer than 150 s.
-- Restart-safe: an open or diagnosed incident comes back from SQLite; failures are logged and the loop goes on.
+- **Watcher** (`agents.py: tick`, plain code): every 5 s it compares the last 20 s of each service with the 60 s
+  before. Abnormal on 2 polls in a row -> opens an incident and its Meko conversation. 20 s later `diagnose` turns
+  the window into codes (`shape.py: shape_words`), e.g. `p95:up:10x:step:10s err:flat ...`, and a sentence
+  (`shape.py: sentence`), because Meko's search reads English.
+- **Investigator** (`agents.py: investigate`): one `context_search`. Each memory hit is scored by
+  `shape.py: agreement` (match 1.0 = same shape on all 5 metrics). Three tiers:
+  - `exact`: match 1.0, one cause -> reuse it. No model call.
+  - `similar`: best match >= 0.8 -> the model compares the 3 closest memories.
+  - `new`: nothing close -> the model reads the runbook sections Meko returned.
+  The fix shown is always the runbook's or a memory's text, never the model's own words.
+- **Engineer**: a person on the dashboard, or the simulated engineer in `chaos.py` / `measure.py`.
+- **Learner** (`agents.py: learn`): saves a new memory (or reuses the same one), promotes it to collective memory
+  once the cause is confirmed on 2 services, and stores an audit report in Meko.
+- **Two logs**: the Meko conversation (one per incident, a turn per agent) and `store.py`'s SQLite `log` table.
+- **chaos.py**: traffic plus faults injected on purpose, then the simulated engineer confirms and turns the fault
+  off.
+- **Dashboard** (`web.py` + `dashboard.html`): charts, incidents, the Why view, the Operations panel.
 
-- `app.py`: tiny web app (stdlib only). Faults can be switched on: slow_db, pool_hog,
-  cpu_hog, memory_leak, error_burst. Each second it saves p95 latency, error share, CPU, memory.
-- `load.py`: steady traffic, then for each fault: 40 s normal, 40 s fault, 40 s recovery,
-  with a random strength each time. Writes the fault and time into `incidents`.
-- `shape.py`: plain code, no LLM. For each metric: direction, size (1.5x, 3x, 10x),
-  speed (step, ramp, spike), length. Same numbers always give the same codes.
-  Meko's search model reads English, not codes, so `sentence()` turns the codes into words.
-- `eval.py`: one number per word style: how often Meko's top hit is the same fault.
+Most likely to break: the thresholds in `shape.py` ("flat", "step", "ramp") and the watcher's 20 s timing. They are
+tuned to these demo services; real metrics are noisier.
 
-Most likely to break: the thresholds in `shape.py` ("flat", "step", "ramp"); real metrics are noisier.
+## Architecture
 
-## Run
+![Architecture: two demo services (app.py) send metrics to the watcher; the watcher sends shape codes and a sentence to the investigator; the investigator makes one context_search in Meko (past fixes, collective memory and runbook sections) and calls OpenAI gpt-4.1-mini only for tiers similar and new, at most once per incident; its verdict goes to the engineer (a person on the live page or chaos.py's simulated one); the confirmed cause and fix go to the learner, which calls memory_add, memory_promote and artifact_put in Meko; chaos.py sends traffic and faults to the services; every step goes to the SQLite log (store.py), which web.py and the dashboard read; everything runs on one small VM with systemd units, and only the dashboard port is public.](docs/architecture.svg)
+
+Legend: yellow boxes are our agents (`agents.py`), white boxes are our other code, grey boxes are not ours (Meko,
+OpenAI). Arrows carry: metrics (1 row per second) -> shape codes and a sentence -> verdict (cause, fix, reason) ->
+confirmed cause and fix -> Meko writes. Every agent step also goes to the SQLite log, which the dashboard reads.
+One small VM; only the dashboard port (8080) is public.
+
+## How Meko is used
+
+| Meko feature | Where in the code | Why |
+|---|---|---|
+| datapack | `meko.py: datapack`, called by `agents.py: setup` | one datapack holds all memory, knowledge, conversations and reports for both services |
+| knowledge base | `agents.py: setup` (`knowledgebase_upload_file` of `runbook.md`) | the 8 known causes and fixes; each section has an "On the charts:" line in the words the agent searches with |
+| `context_search` | `agents.py: investigate` | one call returns memories, collective memory and runbook sections together |
+| `memory_add` | `agents.py: _learn` | only after a person (or the simulated engineer) confirms; the text holds the sentence, cause, fix, service and codes |
+| `memory_promote` | `agents.py: _learn` | once a cause is confirmed on 2 services, its memories go to collective memory |
+| conversations | `agents.py: trace` (`conversation_create`), `agents.py: turn` (`conversation_add_message`) | one per incident, a turn each for watcher, investigator and learner, with plan and reasoning; Meko attaches the calls made since the last turn, so the conversation is the decision trace |
+| artifacts | `agents.py: report` (`artifact_put`); read back by `web.py: report` (`artifact_get`) | one markdown audit report per confirmed incident, built from our log |
+| agent ids | `agent_id` on every call in `agents.py` | `investigator:<service>` searches, `learner:<service>` writes, conversation turns use `seenbefore:<service>` and name the agent in their metadata; a memory written by `learner:shop-a` is found by `investigator:shop-b`. The watcher makes no Meko call of its own. |
+| `datapack_metrics` | `measure.py: main`, `web.py: memory` | Meko's own token-savings estimate (1000 tokens per item); shown as an estimate, not as real tokens |
+
+## Measured results
+
+**Run 6: the 30-incident replay, model working.** 30 recorded faults (5 fault types x 3, on each of 2 services)
+replayed through the real agents by `measure.py`. gpt-4.1-mini, temperature 0. The watcher found 30/30, median 9 s
+after the fault started, worst 14 s.
+
+| | with memory | without memory (`MEMORY=0`, runbook only) |
+|---|---|---|
+| right cause | 28/30 | 26/30 |
+| model calls | 17 | 30 |
+| tokens (in + out) | 14053 + 2352 | 29563 + 4039 |
+| mean per incident | 547 tokens, 1646 ms | 1120 tokens, 2543 ms |
+| model cost | $0.0094 | $0.0183 |
+
+Memory saves about half the model calls and tokens. It adds only 2 right answers on this small demo.
+
+| with memory, by group | n | right | from memory, no model call | model calls | mean tokens | mean ms |
+|---|---|---|---|---|---|---|
+| a. first time a cause is seen | 5 | 4 | 0 | 5 | 1333 | 3224 |
+| b. repeat on shop-a | 10 | 9 | 4 | 6 | 492 | 1569 |
+| c. first on shop-b, learned on shop-a | 5 | 5 | 3 | 2 | 282 | 1002 |
+| d. later repeats on shop-b | 10 | 10 | 6 | 4 | 341 | 1257 |
+
+First time vs repeat: a first-time cause costs one Meko search plus one model call, about 3.2 s and 1333 tokens.
+Over the 25 repeats the mean is 1.3 s and 390 tokens; 13 of them needed no model call and took 70-190 ms. Group c
+is the cross-service case: shop-b used what shop-a learned.
+
+**Run 5: live, two services, 25 minutes.** `chaos.py` injected 20 faults (10 per service). Detected 20/20 (median
+11 s, worst 15 s), 0 false alarms, 20/20 right, 10 model calls, $0.0056. Answered from memory, no model call: 1 of
+the first 6 incidents, 4 of the middle 7, 5 of the last 7. Exact took 137 ms on average, similar 2.7 s, new 2.8 s.
+This run was easy: 5 faults with 5 different shapes. 20/20 means "works on these 5 shapes", not more.
+
+**What we learned about Meko's search** (runs 1-4c):
+- Meko's search reads English, not codes. Codes found the right past incident 1/10 times, sentences 6/10 (Run 1);
+  5/15 vs 9/15 with a fifth metric (Run 2). So we store sentences and keep the codes beside them.
+- Knowledge must be written in the words the agent searches with. The runbook as first written returned the right
+  section for 1 of 5 fault shapes; with one "On the charts:" line per section, 30/30 (Run 4b).
+- `limit` does not cap knowledge results: in a mature datapack all 17 collective memories came back every time (Run
+  4b).
+- Meko's ranking is weak, so we rerank its hits by exact codes: 9/15 -> 10/15, and the right answer was in Meko's
+  top 5 every time (15/15, Run 3). We ask for 20 memories and rank them ourselves (Run 4c).
+
+Everything else, including every wrong verdict and why: [RESULTS.md](RESULTS.md).
+
+## Run it yourself
+
+You need: Python 3.12 or newer (standard library only, no pip packages), Meko installed and running on
+127.0.0.1:7777 (`meko start`; the token comes from `meko token`), and `OPENAI_API_KEY=...` in `.env`. `python`
+below means Python 3.12 (with uv: `uv run --python 3.12 --no-project python`).
 
 ```
-meko start                                  # Meko on 127.0.0.1:7777
-python app.py &                             # the app on :8080
-python load.py 2                            # every fault twice, ~14 min
-python test_shape.py && python eval.py metrics.db
+# two demo services
+DB=shop-a.db PORT=8081 python app.py &
+DB=shop-b.db PORT=8082 python app.py &
 
-# live: two services, agents, chaos (same OPS_DB and DATAPACK for both loops)
-DB=a.db PORT=8081 python app.py & DB=b.db PORT=8082 python app.py &
-OPS_DB=live.db DATAPACK=seenbefore-live python chaos.py &    # env CHAOS_EVERY, ENGINEER_DELAY, FAULT_SCALE
-OPS_DB=live.db DATAPACK=seenbefore-live python agents.py &
+# agents, fault injector, dashboard: the same OPS_DB and DATAPACK for all three
+export OPS_DB=demo.db DATAPACK=seenbefore-demo
+python agents.py &
+ENGINEER_DELAY=5 python chaos.py &          # a scheduled fault every CHAOS_EVERY s (default 600)
+PORT=8000 python web.py &                   # write-up at http://127.0.0.1:8000/, dashboard at /live
+
+# inject one fault now (or click one on the dashboard); wait 30 s for a normal baseline first
+curl -X POST -d '{"service":"shop-a","fault":"error_burst"}' http://127.0.0.1:8000/api/fault
 ```
+
+About a minute later the incident is opened, diagnosed, confirmed by the simulated engineer, and the fault is off.
+The first incident's audit report: `http://127.0.0.1:8000/api/report?id=1`. Each new cause costs one model call.
+
+Re-run the measurements. The recorded data (`shopa.db`, `shopb.db`) is not in git, so record it first:
+
+```
+python test_shape.py
+DB=shopa.db PORT=8081 python app.py & DB=shopb.db PORT=8082 python app.py &
+DB=shopa.db APP=http://127.0.0.1:8081 python load.py 3 & DB=shopb.db APP=http://127.0.0.1:8082 python load.py 3
+python measure.py && MEMORY=0 python measure.py    # -> measure.db, measure-nomem.db (replaced each time)
+python export.py                                   # measure*.db + shop*.db -> docs/replay.js (the page's numbers)
+```
+
+`load.py 3` plays each fault 3 times: 40 s normal, 40 s fault, 40 s recovery, about 32 minutes. To check the replay
+without model costs, add `LLM_DAILY_MAX=0`: every model call is refused and the fallback is used. On the Run 6 data
+that gives Run 4's numbers: 23/30 right, 13 from memory, 0 wrong causes.
+
+## Operations
+
+The dashboard's Operations panel (the page reads `/api/state` every 2 s; Meko's counts are cached 5 minutes):
+- **Health**: each service up or down, Meko up or down, failed model calls, and the heartbeat of the agent loop and
+  the fault injector (older than 30 s = stopped). `GET /healthz` returns the same as JSON.
+- **Model budget**: model calls today against `LLM_DAILY_MAX` (500 by default, 300 on the server). Past it, the
+  investigator does not call the model: it uses the closest memory if its match is at least 0.8, else says
+  "unknown".
+- **Cost, latency, Meko**: model tokens and dollars (total and today); typical and slowest-5% time of model and
+  Meko calls; Meko's memory counts and its own token estimate.
+- **Getting better?**: share right and share answered from memory per 10 confirmed incidents; tokens per incident.
+
+How failures are handled:
+- The agent loop never dies: every failure (Meko down, model error, database locked) is logged once as a step with
+  `ok=0`, then it tries again in 5 s. The same when it recovers.
+- Restart-safe: open and diagnosed incidents come back from SQLite (`agents.py: restore`). Nobody confirms in 10
+  minutes -> "unconfirmed", nothing learned. Two confirmations at once: only the first one counts.
+- Faults are always switched off: `chaos.py` turns off every fault at start and on stop, and turns a fault off
+  after 150 s whatever happens (a timer in memory does it at 160 s if the database fails).
+- The dashboard shows old data as old ("Data is old: the dashboard server did not answer"), and seconds with no
+  requests as a gap, not as 0.
+
+When something is wrong, look first at the Health card (or `/healthz`), then at the newest rows with `ok=0` in the
+`log` table: they say in plain words what failed.
+
+## Deploy
+
+`deploy/` holds five systemd units and `deploy.sh`:
+- Units: `seenbefore-shop-a` and `-shop-b` (`app.py` on 127.0.0.1:8081 and :8082), `-agents`, `-chaos` (a fault
+  every 900 s, engineer waits 45 s), `-web` (`web.py` on 0.0.0.0:8080 with `PUBLIC=1`: read-only, visitors can
+  inject faults but not confirm). Meko (unit `seenbefore-meko`, not in `deploy/`) is on 127.0.0.1:7777. Only 8080
+  is public.
+- All run as user `seenbefore` in `seenbefore.slice`, with `Restart=always`, `Nice=10`, `NoNewPrivileges`,
+  `ProtectSystem=strict` and write access only to `/opt/seenbefore`. `LLM_DAILY_MAX=300`.
+- `deploy.sh` copies the committed code (`git archive HEAD`, not the working tree) to `/opt/seenbefore/app`; data
+  stays in `/opt/seenbefore/data`. It copies `.env` (mode 600) and the units, then restarts our units one by one,
+  45 s apart. After each restart it checks the VM's other services, free memory, load and DNS, and stops our units
+  if the VM looks unwell. Meko is not restarted.
+
+DEPLOY_FACTS
+
+## Built with Infriqa vs other tools
+
+INFRIQA_SECTION
+
+## Limits
+
+- A demo world: two copies of one small service and 5 fault types, injected on purpose.
+- The watcher's thresholds are tuned to this demo; real metrics are noisier.
+- "Only latency goes up" fits both "Slow database queries" and "Slow external service"; these 5 metrics cannot tell
+  them apart until an engineer confirms once (Run 6: runbook alone 3/6 right, with memory 5/6).
+- The model's reason text can be loose: two replies called a runbook section a "past incident" (Run 6).
+- Meko's local search model (MiniLM) is small, so we rerank its hits by exact codes.
+- The engineer in the replay and the live demo is a script that knows the injected fault; the agents never see it.
+- One small VM. 30 replayed and 20 live incidents, one run each, no error bars.
+
+## Files
+
+- `app.py`: demo web service with 5 switchable faults; saves 1 metrics row per second (161 lines)
+- `load.py`: steady traffic and labeled faults, the answer key (64)
+- `shape.py`: metrics window -> codes, sentence, agreement score; no model (77)
+- `test_shape.py`: hand-made shapes and the codes we expect (35)
+- `agents.py`: watcher, investigator, learner, audit report (366)
+- `meko.py`: smallest Meko client over HTTP; logs every call (65)
+- `llm.py`: one model call with a daily budget; logs every call (51)
+- `store.py`: the SQLite log: incidents, log, chaos, beat (71)
+- `chaos.py`: live demo driver: traffic, faults, simulated engineer, safety limit (164)
+- `web.py`: dashboard API and static pages (334)
+- `dashboard.html`: the live dashboard and the Why view (475)
+- `measure.py`: replays recorded data through the agents (152)
+- `eval.py`: runs 1-3: does Meko find the right past incident (97)
+- `export.py`: builds `docs/replay.js` from the logged runs (124)
+- `runbook.md`: 8 causes with how they look on the charts, symptoms and fix (51)
+- `RESULTS.md`: every run, with the guess made before it (301)
+- `deploy/`: 5 systemd units (21-23 each) and `deploy.sh` (55)
+- `docs/`: the write-up page `index.html` (539), its data `replay.js` (2, built by `export.py`), `architecture.svg`
+  (103)
