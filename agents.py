@@ -186,10 +186,13 @@ def investigate(inc):
         try:
             v = {"verdict": "new", "memory": None, "cause": "unknown", "fix": "", "confidence": 0.0, "reason": ""} \
                 | llm.ask(agent, inc["conversation"], SYSTEM, user)
-            if v.get("memory") not in [c["id"] for c in cands]:
-                v["memory"] = None
             if v.get("cause") not in CAUSES:
                 v["cause"] = "unknown"
+            # A past incident counts only if it has the same cause (run 5: the model named a memory-leak memory
+            # for a pool verdict, and its fix was shown).
+            if v.get("memory") not in [c["id"] for c in cands if c["cause"] == v["cause"]]:
+                v["memory"] = None
+            v["verdict"] = "seen_before" if v["memory"] else "new"
             # The fix shown is always text an engineer wrote (memory or runbook), never the model's own.
             used = next((c for c in cands if c["id"] == v["memory"]), None)
             v["fix"] = used["fix"] if used else FIXES.get(v["cause"], "")
