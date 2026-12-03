@@ -4,84 +4,114 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>seenbefore</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400&display=swap">
 <style>
 :root {
-  --bg: #f4f6f8; --card: #fff; --ink: #18202c; --muted: #5a6472; --line: #dfe3e8;
-  --accent: #1d5fc4; --series1: #257de0; --series2: #f47230; --base: #aab1bb; --shade: #e6effb;
-  --good: #1e7a3a; --warn: #a35f00; --bad: #c0302f;
+  /* tokens shared with the write-up (docs/index.html) */
+  --desk: #EDEFF2; --paper: #FFFFFF; --minor: #F6D6D4; --major: #EBAFAC; --marker: #FFE14A;
+  --sans: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif; --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --bg: var(--desk); --card: var(--paper); --ink: #1B2238; --muted: #5C6378; --line: #D5D9E0;
+  --accent: #1B2238; --series1: #257de0; --series2: #f47230; --base: #aab1bb; --shade: #e6effb;
+  --good: #2C6B3C; --warn: #a35f00; --bad: #B3261E;
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-main { max-width: 1120px; margin: 0 auto; padding: 20px 16px 60px; }
-h1 { font-size: 26px; margin: 0; letter-spacing: -0.01em; }
-h2 { font-size: 19px; margin: 32px 0 10px; }
-h3 { font-size: 15px; margin: 0 0 6px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 var(--sans); }
+main { max-width: 1240px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-left)) 60px; }
+h1 { font-size: 1.6rem; font-weight: 600; line-height: 1.1; margin: 10px 0 2px; letter-spacing: -0.015em; }
+h2 { font-size: 1.15rem; font-weight: 600; margin: 16px 0 6px; letter-spacing: -0.01em; }
+h3 { font-size: 15px; margin: 0; }
 p { margin: 4px 0 8px; max-width: 75ch; }
-a { color: var(--accent); }
+a { color: inherit; text-underline-offset: 3px; }
 .muted { color: var(--muted); }
 .num { font-variant-numeric: tabular-nums; }
-.notice { background: #fff7e0; border: 1px solid #f0d98c; padding: 8px 12px; border-radius: 6px; margin: 12px 0 0; max-width: none; }
+td.num { white-space: nowrap; }
+.notice { background: color-mix(in srgb, var(--marker) 45%, var(--paper)); border: 1px solid var(--line); padding: 3px 10px; margin: 0; max-width: none; font-size: 14px; }
 .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
-.charts { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 8px 0; }
-.chart .label { font-size: 13px; color: var(--muted); display: flex; justify-content: space-between; }
+.card { background: var(--card); border: 1px solid var(--line); padding: 8px 10px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.row .gap { flex: 1; }
+.card .msg:empty { display: none; }
+.small { font-size: 13px; }
+.charts.five { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 6px 0 0; }
+.five canvas { height: 44px; }
+.strip { display: grid; gap: 6px; }
+.tstats { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); border: 1px solid var(--line); background: var(--paper); margin: 0; }
+.tstats div { padding: 6px 10px; border-left: 1px solid var(--minor); }
+.tstats div:first-child { border-left: 0; }
+.tstats dt { font-size: 1.35rem; font-weight: 700; line-height: 1.1; }
+.tstats dd { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.3; }
+td.cut { max-width: 340px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.charts { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 6px 0; }
+.chart .label { font-size: 13px; color: var(--muted); display: flex; justify-content: space-between; gap: 4px; white-space: nowrap; }
 canvas { width: 100%; height: 70px; display: block; }
+.chart canvas, .card canvas { background-color: var(--paper);   /* the write-up's grid paper */
+  background-image: linear-gradient(var(--major) 1px, transparent 1px), linear-gradient(90deg, var(--major) 1px, transparent 1px),
+    linear-gradient(var(--minor) 1px, transparent 1px), linear-gradient(90deg, var(--minor) 1px, transparent 1px);
+  background-size: 40px 40px, 40px 40px, 8px 8px, 8px 8px; background-position: -1px -1px; }
 canvas.big { height: 120px; }
 .pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 13px; border: 1px solid currentColor; white-space: nowrap; }
 .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
-.badge { display: inline-block; padding: 1px 8px; border-radius: 4px; font-size: 13px; background: #eef2f7; color: var(--ink); white-space: nowrap; }
-.badge.memory { background: #dcebfd; } .badge.collective { background: #e8e1fb; }
+.badge { display: inline-block; padding: 1px 8px; font-size: 13px; background: var(--desk); color: var(--ink); white-space: nowrap; }
+.badge.memory { background: color-mix(in srgb, var(--marker) 55%, var(--paper)); } .badge.collective { background: var(--marker); }
 table { width: 100%; border-collapse: collapse; background: var(--card); }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 14px; }
-th { font-weight: 600; color: var(--muted); font-size: 13px; }
+th { font-weight: 500; color: var(--muted); font-size: 13px; border-bottom-color: var(--major); }
+td { border-bottom-color: var(--minor); }
 table.dense td { padding: 4px 8px; font-size: 13px; line-height: 1.35; }
 table.dense td.num, table.dense td:nth-child(2) { white-space: nowrap; }
 table.dense td:nth-child(3) { min-width: 260px; }
 button.link { background: none; color: var(--accent); padding: 6px 0; text-decoration: underline; }
-tr.click { cursor: pointer; } tr.click:hover { background: #f0f5fc; }
-.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+tr.click { cursor: pointer; } tr.click:hover { background: color-mix(in srgb, var(--marker) 30%, var(--paper)); }
+.scroll { overflow-x: auto; border: 1px solid var(--line); }
 button, select, textarea { font: inherit; }
-button { background: var(--accent); color: #fff; border: 0; border-radius: 6px; padding: 6px 14px; cursor: pointer; }
-select, textarea { border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; background: #fff; max-width: 100%; }
+button { background: var(--accent); color: #fff; border: 0; border-radius: 4px; padding: 6px 14px; cursor: pointer; }
+select, textarea { border: 1px solid var(--line); border-radius: 4px; padding: 5px 8px; background: #fff; max-width: 100%; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .msg { font-size: 14px; margin-top: 6px; min-height: 1.4em; }
 .bar { height: 8px; background: #e7eaee; border-radius: 4px; overflow: hidden; min-width: 60px; }
 .bar > i { display: block; height: 100%; background: var(--series1); border-radius: 4px; }
 .tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
-.tile .big { font-size: 24px; font-weight: 600; }
+.tile .big { font-size: 1.5rem; font-weight: 700; line-height: 1.1; }
 /* the "Why" view: a numbered story, because it is a real sequence */
 #why { display: none; }
-.step { display: grid; grid-template-columns: 34px 1fr; gap: 12px; margin-top: 22px; }
-.step > b { width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 14px; }
-.step h2 { margin: 2px 0 8px; }
+.step { display: grid; grid-template-columns: 30px 1fr; gap: 10px; margin-top: 12px; }
+.step > b { width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 14px; }
+.step h2 { margin: 1px 0 4px; }
 .said { font-size: 20px; font-weight: 600; }
-.lead { font-size: 17px; background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 6px; padding: 10px 14px; max-width: none; }
-.reason { border-left: 3px solid var(--accent); padding: 4px 12px; margin: 8px 0; background: #f7f9fc; }
-pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; background: #f3f4f6; padding: 8px; border-radius: 6px; max-height: 320px; overflow: auto; margin: 4px 0; }
+.lead { font-size: 16px; background: var(--paper); border: 1px solid var(--line); border-left: 3px solid var(--major); padding: 6px 12px; max-width: none; margin: 6px 0 0; }
+.reason { border-left: 3px solid var(--major); padding: 4px 12px; margin: 8px 0; background: var(--paper); }
+pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.5 var(--mono); background: var(--paper); border: 1px solid var(--line); padding: 8px; max-height: 320px; overflow: auto; margin: 4px 0; }
 .legend { font-size: 13px; color: var(--muted); }
 .legend i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin: 0 4px 0 10px; }
-@media (max-width: 600px) { h1 { font-size: 21px; } .step { grid-template-columns: 1fr; } .step > b { display: none; } }
+.top { display: flex; align-items: center; gap: 4px 16px; min-height: 48px; padding-block: 6px; flex-wrap: wrap; }
+.top nav { margin-left: auto; }
+.mark { font-weight: 700; font-size: 1.25rem; letter-spacing: -0.01em; text-decoration: none; }
+.top nav { display: flex; gap: 6px 20px; font-size: 0.95rem; color: var(--muted); flex-wrap: wrap; }
+.top nav a[aria-current="page"] { color: var(--ink); text-decoration: none; font-weight: 600; }
+@media (max-width: 900px) { .tstats { grid-template-columns: repeat(4, minmax(0, 1fr)); } .tstats div:nth-child(4n+1) { border-left: 0; } .tstats div:nth-child(n+5) { border-top: 1px solid var(--minor); } }
+@media (max-width: 600px) { .charts.five { grid-template-columns: repeat(3, minmax(0, 1fr)); } td.cut { max-width: 180px; } .step { grid-template-columns: 1fr; } .step > b { display: none; } }
 </style>
 </head>
 <body>
 <main>
-<header>
-  <h1>seenbefore: charts that remember</h1>
-  <p class="muted"><a href="/">Read how it works and the measured results</a></p>
-  <p>When a service's chart moves in a strange way, an agent looks for a past incident with the same shape and says what fixed it. An engineer confirms, and the answer is saved so the next diagnosis, on any service, is faster.</p>
-  <p class="notice">Demo data. Faults are injected on purpose. Confirmations marked 'simulated engineer' come from a script, not a person.</p>
-  <p class="muted" id="status">Loading…</p>
+<header class="top">
+  <a class="mark" href="/">seenbefore</a>
+  <span class="muted small" id="status">Loading…</span>
+  <nav aria-label="Pages"><a href="/">Write-up</a><a href="/live" aria-current="page">Live demo</a><a href="https://github.com/m7m2od/seenbefore">Code</a></nav>
 </header>
+<p class="notice">Demo: faults are injected on purpose; the engineer is a script.</p>
 
 <div id="home">
   <h2>Services</h2>
   <div class="grid" id="services"></div>
-  <h2>Incidents</h2>
-  <p class="muted">Newest first. Click one to see why the agent decided what it did.</p>
-  <div class="scroll"><table id="incidents" class="dense"></table></div>
-  <div id="more"></div>
   <h2>Operations</h2>
   <div id="ops"></div>
+  <h2>Incidents <span class="muted small">newest first; click a row to see why</span></h2>
+  <div class="scroll"><table id="incidents" class="dense"></table></div>
+  <div id="more"></div>
+  <div id="trend"></div>
 </div>
 
 <div id="why"></div>
@@ -136,11 +166,11 @@ function chart(cv, series, o) {
     const xs = series.flatMap(s => s.xs), ys = series.flatMap(s => s.ys).filter(y => y != null);
     if (!xs.length) { g.fillStyle = "#5a6472"; g.font = "12px system-ui"; g.fillText("no data", 4, h / 2); return; }
     const x0 = o.x0 ?? Math.min(...xs), x1 = o.x1 ?? Math.max(...xs);
-    const mx = o.top ?? Math.max(...ys, 0), top = (o.top ?? mx * 1.15) || 1, pad = 14;
+    const mx = o.top ?? Math.max(...ys, 0), top = (o.top ?? mx * 1.15) || 1, pad = o.bare ? 3 : 14;
     const X = x => (x - x0) / (x1 - x0 || 1) * (w - 2) + 1, Y = y => h - 2 - y / top * (h - pad - 2);
     if (o.shade) { g.fillStyle = "#e6effb"; const a = X(Math.max(o.shade[0], x0)), b = X(Math.min(o.shade[1], x1)); if (b > a) g.fillRect(a, 0, b - a, h); }
     g.strokeStyle = "#e3e6ea"; g.lineWidth = 1; g.beginPath(); g.moveTo(0, h - 1.5); g.lineTo(w, h - 1.5); g.stroke();
-    g.fillStyle = "#5a6472"; g.font = "11px system-ui"; g.fillText("highest " + (o.fmt || String)(mx), 2, 10);
+    if (!o.bare) { g.fillStyle = "#5a6472"; g.font = "11px system-ui"; g.fillText("highest " + (o.fmt || String)(mx), 2, 10); }
     for (const s of series) {
       g.lineWidth = 2; g.lineJoin = "round";
       for (let i = 1; i < s.xs.length; i++) {
@@ -175,7 +205,8 @@ const metricChart = (rows, key, label, f, o, big) => {
   const cv = el("canvas", {class: big ? "big" : "", role: "img", "aria-label": label});
   const ys = rows.map(r => NEEDS_TRAFFIC.includes(key) && r.rps === 0 ? null : r[key]);
   const last = ys.length && ys[ys.length - 1] != null ? f(ys[ys.length - 1]) : "–";
-  const box = el("div", {class: "chart"}, el("div", {class: "label"}, el("span", {text: label}), el("span", {class: "num", text: big ? "" : last})), cv);
+  const high = ys.filter(y => y != null), box = el("div", {class: "chart", title: o.bare ? `${label}: now ${last}, highest ${high.length ? f(Math.max(...high)) : "–"} in the last 3 minutes (one point per second)` : ""},
+    el("div", {class: "label"}, el("span", {text: label}), el("span", {class: "num", text: big ? "" : last})), cv);
   chart(cv, [{xs: rows.map(r => r.ts), ys, color: "#257de0"}], {fmt: f, xfmt: t => fmt.time(t), ...o});
   return box;
 };
@@ -190,35 +221,37 @@ function renderServices() {
     if (!card) {   // built once, so the fault picker keeps its choice between polls
       const pick = el("select", {"aria-label": "fault"}, el("option", {value: "", text: "surprise me"}),
         ...S.faults.map(f => el("option", {value: f, text: f.replace("_", " ")})));
-      const msg = el("div", {class: "msg"});
+      const msg = el("div", {class: "msg small"});
       const go = el("button", {text: "Inject a fault", onclick: async () => {
         const fault = pick.value || S.faults[Math.floor(Math.random() * S.faults.length)];
         msg.textContent = "Sending…";
         const r = await post("/api/fault", {service: s.name, fault});
         msg.textContent = r.message; msg.className = "msg " + (r.ok ? "good" : "bad");
       }});
-      card = el("div", {class: "card", "data-svc": s.name}, el("h3", {}), el("div", {}),
-        el("div", {class: "charts"}), el("div", {}, pick, " ", go), msg);
+      card = el("div", {class: "card", "data-svc": s.name},
+        el("div", {class: "row"}, el("h3", {}), el("span", {}), el("span", {class: "gap"}), pick, go),
+        el("div", {class: "charts five"}), msg);
       box.append(card);
     }
-    const [h, st, charts] = card.children;
+    const [head, charts] = card.children, [h, st] = head.children;
     h.textContent = s.name;
     st.replaceChildren(!s.up ? el("span", {class: "pill bad", text: "not answering"})
       : s.incident ? el("a", {href: "#incident=" + s.incident, class: "pill warn", text: `incident #${s.incident} open`})
-      : el("span", {class: "pill good", text: "normal"}),
-      el("span", {class: "muted", text: "  last 3 minutes, one point per second"}));
+      : el("span", {class: "pill good", text: "normal"}));
     const shade = s.opened ? [s.opened, S.now] : null;
     const x1 = S.now, x0 = x1 - 180;
-    charts.replaceChildren(...METRICS.map(([k, l, f]) => metricChart(s.rows, k, l, f, {shade, x0, x1})));
+    charts.replaceChildren(...METRICS.map(([k, l, f]) => metricChart(s.rows, k, l, f, {shade, x0, x1, bare: true})));
     redraw(charts);
   }
 }
 
 // ---------- Incidents ----------
 function engineerText(i) {
-  if (i.status === "resolved") return i.correct ? "confirmed" : "corrected: " + (i.cause || "?");
-  return {open: "waiting", diagnosed: "waiting", noise: "not needed (noise)", unconfirmed: "nobody answered"}[i.status] || i.status;
+  const sim = /simul/i.test(i.resolved_by || "") ? " (simulated)" : "";
+  if (i.status === "resolved") return (i.correct ? "right" : "wrong, was " + (i.cause || "?")) + sim;
+  return {open: "waiting", diagnosed: "waiting", noise: "noise", unconfirmed: "never confirmed"}[i.status] || i.status;
 }
+const HOW = {exact: "memory", similar: "model + memories", new: "model + runbook", fallback: "fallback"};
 // Only the parts of the shape sentence that moved; cut at a word, never inside one.
 function moved(sentence, max = 70) {
   const t = (sentence || "").split(/\.(?:\s+|$)/).filter(x => x && !/stays? normal$/.test(x)).join("; ");
@@ -227,79 +260,69 @@ function moved(sentence, max = 70) {
 let showAll = false;
 function renderIncidents() {
   const t = $("incidents");
-  const head = el("tr", {}, ...["Time", "Service", "What the chart did", "Agent said", "How it knew", "Sure", "Engineer", "Model tokens", "Time spent"].map(x => el("th", {text: x})));
-  const rows = S.incidents.slice(0, showAll ? undefined : 12).map(i => el("tr", {class: "click", tabindex: "0", onclick: () => location.hash = "incident=" + i.id,
+  const head = el("tr", {}, ...["Time", "Service", "What changed", "Cause", "How", "Engineer", "Tokens", "Time"].map(x => el("th", {text: x})));
+  const rows = S.incidents.slice(0, showAll ? undefined : 8).map(i => el("tr", {class: "click", tabindex: "0", onclick: () => location.hash = "incident=" + i.id,
       onkeydown: e => { if (e.key === "Enter") location.hash = "incident=" + i.id; }},
     el("td", {class: "num", text: fmt.time(i.opened)}), el("td", {text: i.service}),
-    el("td", {text: i.sentence ? moved(i.sentence) || "nothing moved" : i.status === "open" ? "still watching…" : ""}),
-    el("td", {text: i.said || "–"}), el("td", {}, tierBadge(i.tier)),
-    el("td", {class: "num", text: i.confidence == null ? "–" : fmt.pct(i.confidence)}),
-    el("td", {class: i.status === "resolved" ? (i.correct ? "good" : "bad") : "muted", text: engineerText(i)}),
+    el("td", {class: "cut", title: i.sentence || "", text: i.sentence ? moved(i.sentence, 200) || "nothing moved" : i.status === "open" ? "still watching…" : ""}),
+    el("td", {text: i.said || "–"}),
+    el("td", {}, i.tier ? el("span", {class: "badge " + TIER[i.tier][1], title: TIER[i.tier][0], text: HOW[i.tier]}) : el("span", {class: "muted", text: "–"})),
+    el("td", {class: i.status === "resolved" ? (i.correct ? "good" : "bad") : i.status === "unconfirmed" ? "warn" : "muted", text: engineerText(i)}),
     el("td", {class: "num", text: (i.tokens || 0).toLocaleString("en-US")}), el("td", {class: "num", text: fmt.ms(i.ms)})));
   t.replaceChildren(el("thead", {}, head), el("tbody", {}, ...rows));
-  if (!rows.length) t.append(el("tr", {}, el("td", {colspan: 9, text: "No incidents yet. Inject a fault above to make one."})));
+  if (!rows.length) t.append(el("tr", {}, el("td", {colspan: 8, text: "No incidents yet. Inject a fault above to make one."})));
   const n = S.incidents.length;
-  $("more").replaceChildren(n > 12 ? el("button", {class: "link", text: showAll ? "Show the newest 12" : `Show all ${n}`,
+  $("more").replaceChildren(n > 8 ? el("button", {class: "link", text: showAll ? "Show the newest 8" : `Show all ${n}`,
     onclick: () => { showAll = !showAll; renderIncidents(); }}) : "");
 }
 
 // ---------- Operations ----------
-const tile = (title, big, ...lines) => el("div", {class: "card tile"}, el("h3", {text: title}),
-  el("div", {class: "big num", text: big}), ...lines.map(l => el("div", {class: "muted num", text: l})));
+// One number with a two-to-four word label; the explaining text goes in the tooltip. bad: shown in red.
+const stat = (big, label, title, bad) => el("div", {title: title || ""}, el("dt", {class: "num" + (bad ? " bad" : ""), text: big}),
+  el("dd", {class: bad ? "bad" : "", text: label}));
+const badge = (ok, text, title, warn) => el("span", {class: "pill " + (ok ? "good" : warn ? "warn" : "bad"), title: title || "", text});
 function renderOps() {
   const o = S.ops, L = o.llm, M = o.meko, I = o.incidents, mem = o.memory || {};
   const age = o.last_log_age_s;
-  const health = el("div", {class: "card"}, el("h3", {text: "Health"}),
-    ...S.services.map(s => el("div", {}, el("span", {class: "pill " + (s.up ? "good" : "bad"), text: s.up ? "up" : "down"}), " " + s.name)),
-    el("div", {}, el("span", {class: "pill " + (o.meko_up ? "good" : "bad"), text: o.meko_up ? "up" : "down"}), " Meko (shared memory)"),
-    el("div", {}, el("span", {class: "pill " + (L.errors ? "bad" : "good"), text: L.errors ? "failing" : "ok"}),
-      ` Model: ${L.errors || 0} of ${L.calls || 0} calls failed`),
-    ...(o.beats ? Object.entries(o.beats).map(([name, b]) => el("div", {}, el("span", {class: "pill " + (b.running ? "good" : "bad"), text: b.running ? "running" : "stopped"}),
-        ` ${name === "agents" ? "Agent loop" : name === "chaos" ? "Fault injector" : name}: last heartbeat ${fmt.ago(b.age_s)}`))
-      : [el("div", {}, el("span", {class: "pill " + (age != null && age < 60 ? "good" : "warn"), text: age != null && age < 60 ? "working" : "quiet"}),
-        " Agent loop: last step " + fmt.ago(age))]));
+  const health = el("div", {class: "row small"}, el("span", {class: "muted", text: "Health"}),
+    ...S.services.map(s => badge(s.up, `${s.name} ${s.up ? "up" : "down"}`)),
+    badge(o.meko_up, o.meko_up ? "Meko up" : "Meko down", "Meko: shared memory and the runbook"),
+    badge(!L.errors, L.errors ? `model: ${L.errors} of ${L.calls || 0} calls failed` : "model ok", `${L.errors || 0} of ${L.calls || 0} model calls failed`),
+    ...(o.beats ? Object.entries(o.beats).map(([name, b]) => badge(b.running,
+        `${name === "agents" ? "agent loop" : name === "chaos" ? "fault injector" : name} ${b.running ? "running" : "stopped"}`, "last heartbeat " + fmt.ago(b.age_s)))
+      : [badge(age != null && age < 60, age != null && age < 60 ? "agent loop working" : "agent loop quiet", "last step " + fmt.ago(age), true)]));
   const used = L.calls_today || 0, share = Math.min(1, used / (L.budget || 1));
-  const budget = el("div", {class: "card"}, el("h3", {text: "Model budget today"}),
-    el("div", {class: "num", text: `${used} of ${L.budget} model calls used`}),
-    el("div", {class: "bar", style: "margin-top:6px"}, el("i", {style: `width:${share * 100}%;background:${share > .8 ? "#c0302f" : "#257de0"}`})),
-    el("div", {class: "muted", text: "Past the limit the agent stops calling the model and falls back to memory."}));
+  const budget = el("div", {class: "row small", title: "Past the limit the agent stops calling the model and falls back to memory."},
+    el("span", {class: "muted", text: "Model budget"}),
+    el("div", {class: "bar", style: "width:160px"}, el("i", {style: `width:${share * 100}%;background:${share > .8 ? "#B3261E" : "#1B2238"}`})),
+    el("span", {class: "num" + (share > .8 ? " bad" : ""), text: `${used} of ${L.budget} model calls today`}));
   const exact = (I.tier || {}).exact || 0, diagnosed = Object.values(I.tier || {}).reduce((a, b) => a + b, 0);
-  const memTile = mem.ok
-    ? tile("Shared memory (Meko)", `${mem.memory_count ?? 0} memories`, `${mem.collective_memory_count ?? 0} in collective memory`,
-        `${mem.knowledge_chunk_count ?? 0} runbook pieces, ${mem.conversation_count ?? 0} conversations`,
-        `Meko's own estimate: ${((mem.metrics || {}).context_efficiency || {}).tokens_saved ?? 0} tokens saved`)
-    : tile("Shared memory (Meko)", "not answering", (mem.error || "").slice(0, 120));
-  const tiles = el("div", {class: "tiles"},
-    tile("Incidents", String(I.total), `${I.confirmed} confirmed by an engineer`,
-      `${(I.status || {}).noise || 0} noise, ${(I.status || {}).unconfirmed || 0} never confirmed`),
-    tile("Agent was right", I.confirmed ? fmt.pct(I.correct / I.confirmed) : "–", `${I.correct} of ${I.confirmed} confirmed incidents`),
-    tile("Answered from memory", diagnosed ? fmt.pct(exact / diagnosed) : "–", `${exact} of ${diagnosed} diagnoses needed no model call`),
-    tile("Model calls", `${L.calls || 0}`, `${L.calls_today || 0} today, ${L.errors || 0} failed`,
-      `typical ${fmt.ms(L.p50_ms)}, slowest 5% ${fmt.ms(L.p95_ms)}`),
-    tile("Model cost", fmt.usd(L.cost), `${fmt.usd(L.cost_today)} today`,
-      `${fmt.tokens(L.tokens_in)} in, ${fmt.tokens(L.tokens_out)} out`),
-    tile("Meko calls", `${M.calls || 0}`, `${M.errors || 0} failed`, `typical ${fmt.ms(M.p50_ms)}, slowest 5% ${fmt.ms(M.p95_ms)}`,
-      Object.entries(M.tools || {}).slice(0, 4).map(([k, v]) => `${k} ${v}`).join(", ")),
-    memTile,
-    o.chaos ? tile("Injected faults", `${Object.values(o.chaos).reduce((a, b) => a + b, 0)}`,
-      Object.entries(o.chaos).map(([k, v]) => `${v} ${k}`).join(", ")) : null);
+  const st = I.status || {}, chaos = o.chaos ? Object.values(o.chaos).reduce((a, b) => a + b, 0) : null;
+  const stats = el("dl", {class: "tstats"},
+    stat(String(I.total), "Incidents", `${I.confirmed} confirmed by an engineer; ${st.noise || 0} noise, ${st.unconfirmed || 0} never confirmed`),
+    stat(I.confirmed ? fmt.pct(I.correct / I.confirmed) : "–", "Agent was right", `${I.correct} of ${I.confirmed} confirmed incidents`),
+    stat(diagnosed ? fmt.pct(exact / diagnosed) : "–", "From memory", `${exact} of ${diagnosed} diagnoses needed no model call`),
+    stat(String(L.calls || 0), L.errors ? `Model calls, ${L.errors} failed` : "Model calls",
+      `${L.calls_today || 0} today; typical ${fmt.ms(L.p50_ms)}, slowest 5% ${fmt.ms(L.p95_ms)}`, L.errors),
+    stat(fmt.usd(L.cost), "Model cost", `${fmt.usd(L.cost_today)} today; ${fmt.tokens(L.tokens_in)} in, ${fmt.tokens(L.tokens_out)} out`),
+    stat(String(M.calls || 0), M.errors ? `Meko calls, ${M.errors} failed` : "Meko calls",
+      `typical ${fmt.ms(M.p50_ms)}, slowest 5% ${fmt.ms(M.p95_ms)}; ` + Object.entries(M.tools || {}).map(([k, v]) => `${k} ${v}`).join(", "), M.errors),
+    mem.ok ? stat(`${mem.memory_count ?? 0} (${mem.collective_memory_count ?? 0})`, "Memories (collective)",
+        `${mem.knowledge_chunk_count ?? 0} runbook pieces, ${mem.conversation_count ?? 0} conversations; Meko's own estimate: ${((mem.metrics || {}).context_efficiency || {}).tokens_saved ?? 0} tokens saved`)
+      : stat("–", "Meko not answering", (mem.error || "").slice(0, 200), true),
+    stat(chaos == null ? "–" : String(chaos), "Injected faults", o.chaos ? Object.entries(o.chaos).map(([k, v]) => `${v} ${k}`).join(", ") : "no fault table"));
+  $("ops").replaceChildren(el("div", {class: "strip"}, health, budget, stats));
   // Learning trend: one point per 10 confirmed incidents. Two charts, never two y-scales on one.
   const T = o.trend, xs = T.map((_, i) => i), xl = i => T[i] ? `#${T[i].first}–#${T[i].last}` : "";
-  const c1 = el("canvas", {class: "big", role: "img", "aria-label": "accuracy and share from memory"});
-  const c2 = el("canvas", {class: "big", role: "img", "aria-label": "model tokens per incident"});
-  const trend = el("div", {class: "grid"},
-    el("div", {class: "card"}, el("h3", {text: "Is it getting better?"}),
-      el("div", {class: "legend"}, el("i", {style: "background:#257de0"}), "right answer", el("i", {style: "background:#f47230"}), "answered from memory, no model call"),
-      c1, el("div", {class: "muted", text: "Each point is 10 confirmed incidents, oldest on the left."})),
-    el("div", {class: "card"}, el("h3", {text: "Is it getting cheaper?"}),
-      el("div", {class: "legend", text: "Model tokens per incident"}), c2,
-      el("div", {class: "muted", text: T.map((t, i) => `${xl(i)}: ${Math.round(t.tokens).toLocaleString("en-US")}`).join(",  ") || "No confirmed incidents yet."})));
-  $("ops").replaceChildren(el("div", {class: "grid"}, health, budget), el("div", {style: "height:12px"}), tiles, el("div", {style: "height:12px"}), trend);
-  {
-    chart(c1, [{xs, ys: T.map(t => t.accuracy), color: "#257de0", name: "right"}, {xs, ys: T.map(t => t.from_memory), color: "#f47230", name: "memory"}],
-      {fmt: fmt.pct, xfmt: xl, dots: true, top: 1});
-    chart(c2, [{xs, ys: T.map(t => t.tokens), color: "#257de0"}], {fmt: v => Math.round(v).toLocaleString("en-US"), xfmt: xl, dots: true});
-  }
+  const c1 = el("canvas", {role: "img", "aria-label": "accuracy and share from memory"});
+  const c2 = el("canvas", {role: "img", "aria-label": "model tokens per incident"});
+  $("trend").replaceChildren(el("h2", {}, "Learning trend ", el("span", {class: "muted small", text: "one point per 10 confirmed incidents, oldest left"})),
+    el("div", {class: "grid"},
+      el("div", {class: "card"}, el("div", {class: "legend"}, el("i", {style: "background:#257de0"}), "right answer", el("i", {style: "background:#f47230"}), "from memory, no model call"), c1),
+      el("div", {class: "card"}, el("div", {class: "legend", text: "Model tokens per incident"}), c2)));
+  chart(c1, [{xs, ys: T.map(t => t.accuracy), color: "#257de0", name: "right"}, {xs, ys: T.map(t => t.from_memory), color: "#f47230", name: "memory"}],
+    {fmt: fmt.pct, xfmt: xl, dots: true, top: 1});
+  chart(c2, [{xs, ys: T.map(t => t.tokens), color: "#257de0"}], {fmt: v => Math.round(v).toLocaleString("en-US"), xfmt: xl, dots: true});
 }
 
 // ---------- The "Why" view ----------
@@ -311,18 +334,19 @@ function splitRows(inc) {
   return [r.filter(x => x.ts < inc.opened), r.filter(x => x.ts >= inc.opened)];
 }
 function summary(inc, v) {
-  if (!v) return {open: "The watcher saw the chart move and is waiting 20 seconds to see its full shape.",
-    noise: "The chart moved, then went back to normal by itself. Nothing to diagnose."}[inc.status] || "No decision yet.";
+  if (!v) return {open: "The chart moved; the watcher waits 20 s to see its full shape.",
+    noise: "The chart moved, then went back to normal by itself."}[inc.status] || "No decision yet.";
   const c = (v.candidates || []).find(x => x.id === v.memory) || (v.candidates || [])[0];
   const past = c ? `incident #${c.incident} on ${c.service}` : "";
   let s = {
-    exact: `This chart had the same shape as ${past}. An engineer had confirmed that one as "${c && c.cause}", so the agent gave the same answer without asking the model.`,
-    similar: `This chart looked like ${past} (${fmt.pct(c && c.match)} match). The agent asked the model to compare them, and it chose "${v.cause}".`,
-    new: `Nothing in memory looked like this, so the agent asked the model to read the runbook. It chose "${v.cause}".`,
-    fallback: v.cause === "unknown" ? "The model call failed and nothing similar was in memory, so the agent could not name a cause."
-      : `The model call failed, so the agent used the closest past incident, ${past} (${fmt.pct(c && c.match)} match): "${v.cause}".`,
+    exact: `Same shape as ${past}, confirmed as "${c && c.cause}": same answer, no model call.`,
+    similar: `Close to ${past} (${fmt.pct(c && c.match)} match). The model compared them and chose "${v.cause}".`,
+    new: `Nothing like it in memory. The model read the runbook and chose "${v.cause}".`,
+    fallback: v.cause === "unknown" ? "The model call failed and nothing close was in memory: no cause."
+      : `The model call failed; the agent used ${past} (${fmt.pct(c && c.match)} match): "${v.cause}".`,
   }[v.tier] || `The agent said "${v.cause}".`;
-  if (inc.status === "resolved") s += inc.correct ? " An engineer confirmed it." : ` The engineer corrected it to "${inc.cause}".`;
+  const who = /simul/i.test(inc.resolved_by || "") ? "The simulated engineer" : "An engineer";
+  if (inc.status === "resolved") s += inc.correct ? ` ${who} confirmed it.` : ` ${who} corrected it to "${inc.cause}".`;
   if (inc.status === "diagnosed") s += " It is waiting for an engineer to confirm.";
   if (inc.status === "unconfirmed") s += " Nobody confirmed it, so nothing was learned.";
   return s;
@@ -357,7 +381,7 @@ function renderWhy(inc) {
     !v ? el("p", {class: "muted", text: "Not searched yet."})
     : !cands.length ? el("p", {text: v.tier === "fallback" ? "Nothing like this in memory. The agent tried to ask the model with the runbook, but the model call failed."
         : "Nothing like this in memory. The agent read the runbook instead."})
-    : el("div", {}, el("p", {class: "muted", text: "Past incidents with a similar chart. \"Match\" counts how many of the 5 measures moved the same way, by the same amount, at the same speed."}),
+    : el("div", {}, el("p", {class: "muted small", text: "Match: how alike the 5 metrics moved (direction, size, speed)."}),
       el("div", {class: "scroll"}, el("table", {}, el("tr", {}, ...["Match", "Engineer confirmed it as", "Learned on", ""].map(x => el("th", {text: x}))),
         ...cands.map(c => el("tr", {},
           el("td", {style: "min-width:140px"}, el("div", {class: "bar"}, el("i", {style: `width:${Math.round((c.match || 0) * 100)}%`})), el("span", {class: "num", text: fmt.pct(c.match)})),
@@ -374,7 +398,7 @@ function renderWhy(inc) {
       el("p", {}, el("span", {class: "muted", text: "Suggested fix: "}), v.fix || "–"),
       el("p", {}, el("span", {class: "muted", text: "How sure: "}), fmt.pct(v.confidence), "   ", tierBadge(v.tier)),
       el("p", {class: "reason", text: v.reason || ""}),
-      el("p", {class: "muted num", text: `Cost: ${fmt.tokens(tok)}, ${fmt.usd(cost)}, ${fmt.ms(ms)} spent searching memory and asking the model.`})));
+      el("p", {class: "muted num", text: `Cost: ${fmt.tokens(tok)}, ${fmt.usd(cost)}, ${fmt.ms(ms)}`})));
 
   let engineer;
   if (inc.status === "resolved") {
@@ -388,7 +412,7 @@ function renderWhy(inc) {
     if (v && S.causes.includes(v.cause)) sel.value = v.cause;
     const fix = el("textarea", {rows: 2, cols: 60, "aria-label": "fix"}); fix.value = (v && v.fix) || "";
     const msg = el("div", {class: "msg"});
-    engineer = el("div", {}, el("p", {text: "Is this right? Pick the real cause and confirm. The answer is saved to shared memory."}),
+    engineer = el("div", {}, el("p", {text: "Pick the real cause and confirm."}),
       el("div", {}, sel), el("div", {style: "margin-top:6px"}, fix),
       el("button", {style: "margin-top:6px", text: "Confirm cause", onclick: async () => {
         msg.textContent = "Saving…";
@@ -400,7 +424,7 @@ function renderWhy(inc) {
 
   const learner = log.filter(r => r.agent.startsWith("learner") && r.kind === "step");
   const learned = section(5, "What was learned",
-    learner.length ? el("ul", {}, ...learner.map(r => el("li", {text: plainLearned(r.output)}))) : el("p", {class: "muted", text: "Nothing yet. Learning happens only after an engineer confirms."}));
+    learner.length ? el("ul", {}, ...learner.map(r => el("li", {text: plainLearned(r.output)}))) : el("p", {class: "muted", text: "Nothing yet: learning starts after an engineer confirms."}));
 
   const PLAIN = {context_search: "searched memory and the runbook", memory_add: "saved a new memory",
     memory_promote: "shared memories with every service", conversation_create: "opened the incident's record",
@@ -416,14 +440,14 @@ function renderWhy(inc) {
       el("td", {class: "num", text: r.tokens_in || r.tokens_out ? `${r.tokens_in} in, ${r.tokens_out} out` : ""})), detail);
   }
   const steps = section(6, "Every step",
-    el("p", {class: "muted"}, "Every Meko call, model call and decision, in order. Click a row to see what went in and what came out. ",
+    el("p", {class: "muted small"}, "Every Meko call, model call and decision, in order. Click a row for input and output. ",
       el("a", {href: "/api/report?id=" + inc.id, text: "Download audit report"})),
     el("div", {class: "scroll"}, el("table", {}, el("thead", {}, el("tr", {}, ...["When", "Who", "What", "Time", "Model tokens"].map(x => el("th", {text: x})))), trace)));
 
   const st = inc.status;
-  $("why").replaceChildren(el("p", {}, el("a", {href: "#", text: "Back to all incidents"})),
-    el("h1", {text: `Incident #${inc.id} on ${inc.service}`}),
-    el("p", {class: "muted", text: `Opened ${new Date(inc.opened * 1000).toLocaleString()}. Status: ${st}.`}),
+  $("why").replaceChildren(el("p", {class: "small"}, el("a", {href: "#", text: "Back to all incidents"})),
+    el("h1", {}, `Incident #${inc.id} on ${inc.service} `,
+      el("span", {class: "muted small", text: `opened ${new Date(inc.opened * 1000).toLocaleString()}, ${st}`})),
     el("p", {class: "lead", text: summary(inc, v)}),
     happened, remembered, decided, section(4, "What the engineer said", engineer), learned, steps);
   redraw($("why"));
@@ -460,11 +484,11 @@ async function poll() {
     if (!r.ok) throw new Error(S.message);
     if (!location.hash.startsWith("#incident=")) { renderServices(); renderIncidents(); renderOps(); }
     showWhy(); fixSizes();
-    $("status").textContent = "Updated " + fmt.time(S.now) + ". The page refreshes every 2 seconds.";
-    $("status").className = "muted";
+    $("status").textContent = "Updated " + fmt.time(S.now);
+    $("status").className = "muted small";
   } catch (e) {
     $("status").textContent = "Data is old: the dashboard server did not answer (" + e.message + "). Retrying.";
-    $("status").className = "bad";
+    $("status").className = "bad small";
   }
   setTimeout(poll, 2000);
 }
