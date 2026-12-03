@@ -1,4 +1,4 @@
-"""Dashboard: one JSON API over our SQLite log + one static page (index.html).
+"""Dashboard: one JSON API over our SQLite log + the live page (dashboard.html) and the write-up (docs/).
 
   OPS_DB=seenbefore.db PORT=8000 python web.py      -> open http://127.0.0.1:8000
 
@@ -257,7 +257,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         url = urlparse(self.path)
         arg = parse_qs(url.query).get("id", [""])[0]
         self.run(lambda: {
-            "/": lambda: ("text/html; charset=utf-8", open(os.path.join(HERE, "index.html"), "rb").read()),
+            "/": lambda: page("docs/index.html", "text/html; charset=utf-8"),
+            "/live": lambda: page("dashboard.html", "text/html; charset=utf-8"),
+            "/replay.js": lambda: page("docs/replay.js", "text/javascript; charset=utf-8"),
+            "/architecture.svg": lambda: page("docs/architecture.svg", "image/svg+xml"),
             "/api/state": state, "/healthz": healthz,
             "/api/incident": lambda: incident(num(arg)),
             "/api/report": lambda: ("text/markdown; charset=utf-8", report(num(arg))),
@@ -303,6 +306,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+
+def page(name, ctype):
+    """One of the fixed static files above. No path from the URL ever reaches open()."""
+    return ctype, open(os.path.join(HERE, name), "rb").read()
 
 
 def num(s):
