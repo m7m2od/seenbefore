@@ -18,6 +18,14 @@ FAULTS = {
     "memory_leak": (1e5, 3e5),      # bytes kept per request
     "error_burst": (0.1, 0.4),      # share of /checkout that fails
 }
+# The answer key: fault -> (runbook cause, fix) that the simulated engineer confirms. Agents never see it.
+ANSWERS = {
+    "slow_db": ("Slow database queries", "Find the slow query and add the missing index or roll back the change."),
+    "pool_hog": ("Connection pool exhausted", "Find the job that holds database connections and release them sooner."),
+    "cpu_hog": ("CPU overload", "Profile the service and make the hot code path cheaper."),
+    "memory_leak": ("Memory leak", "Restart the service, then put a size limit on what keeps growing."),
+    "error_burst": ("Bad release", "Roll back the last release, then fix the checkout bug."),
+}
 
 
 def traffic(rate):
