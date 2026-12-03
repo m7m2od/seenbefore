@@ -19,6 +19,7 @@ SERVICES = agents.services()
 EVERY = float(os.environ.get("CHAOS_EVERY", "600"))
 DELAY = float(os.environ.get("ENGINEER_DELAY", "20"))
 SCALE = float(os.environ.get("FAULT_SCALE", "1.0"))
+QUIET = agents.RECOVER + agents.WINDOW + agents.MIN_BASE + 5   # the watcher is blind this long after an incident
 FIND = 60          # no incident this long after the fault started -> missed
 MAX_ON = 150       # safety: a fault is never on longer than this, whatever happens
 ENGINEER = "simulated engineer"
@@ -54,10 +55,11 @@ def finish(row, status, why):
 
 
 def schedule(now):
-    """Add one fault request for a random service that is quiet: no fault queued or running, no open incident."""
+    """Add one fault request for a random quiet service: no fault queued or running, no open incident,
+    and the last incident closed long enough ago that the watcher has a normal baseline again."""
     busy = {r[0] for r in store.db().execute(
         "SELECT service FROM chaos WHERE status IN ('requested','running') UNION "
-        "SELECT service FROM incidents WHERE status IN ('open','diagnosed')")}
+        "SELECT service FROM incidents WHERE status IN ('open','diagnosed') OR resolved > ?", (now - QUIET,))}
     quiet = [s for s in SERVICES if s not in busy]
     if not quiet:
         return False
@@ -127,7 +129,7 @@ def main():
         try:
             agents.setup()
         except Exception as e:
-            say(f"could not reach Meko to set up, trying again in 5 s: {e!r}")
+            say(f"could not set up (Meko or the database), trying again in 5 s: {e!r}")
             time.sleep(5)
     say(f"chaos on {', '.join(SERVICES)}: a fault every {EVERY:.0f} s (+-20%), engineer waits {DELAY:.0f} s, "
         f"fault scale {SCALE}")

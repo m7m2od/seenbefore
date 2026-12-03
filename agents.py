@@ -78,8 +78,9 @@ def tick(service, rows, now):
             diagnose(inc, rows, now)
         return
     # Rows of the last incident and its first seconds of recovery do not count as normal.
+    # Nor do seconds with no requests: latency 0 there is "no data", not "fast" (start-up false alarm, run 5).
     clean = [r for r in rows if r["ts"] >= s["clean_from"]]
-    base = [r for r in clean if now - WINDOW - BASELINE <= r["ts"] < now - WINDOW]
+    base = [r for r in clean if now - WINDOW - BASELINE <= r["ts"] < now - WINDOW and r["rps"] > 0]
     win = [r for r in clean if r["ts"] >= now - WINDOW]
     if len(base) < MIN_BASE or len(win) < WINDOW // 2:
         return                                  # not enough clean data yet
@@ -328,7 +329,7 @@ def main():
             setup()
             problem(trouble, "seenbefore", None)
         except Exception as e:
-            problem(trouble, "seenbefore", f"Could not reach Meko to set up, trying again in 5 s: {e!r}"[:500])
+            problem(trouble, "seenbefore", f"Could not set up (Meko or the database), trying again in 5 s: {e!r}"[:500])
             time.sleep(5)
     print(f"watching {', '.join(services())} into datapack {pack}", flush=True)
     while True:
