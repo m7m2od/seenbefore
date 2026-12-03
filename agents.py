@@ -170,19 +170,21 @@ def investigate(inc):
         if tier == "new":
             user += "\nRunbook sections:\n" + "\n\n".join(runbook) + "\n"
         try:
-            v = llm.ask(agent, inc["conversation"], SYSTEM, user)
+            v = {"verdict": "new", "memory": None, "cause": "unknown", "fix": "", "confidence": 0.0, "reason": ""} \
+                | llm.ask(agent, inc["conversation"], SYSTEM, user)
             if v.get("memory") not in [c["id"] for c in cands]:
                 v["memory"] = None
             if v.get("cause") not in CAUSES:
                 v["cause"] = "unknown"
-        except Exception as e:
-            tier, why = "fallback", str(e).splitlines()[0][:120]
+        except Exception:                       # one attempt only; the error itself is in the log
+            wanted, tier = tier, "fallback"
             v = {"verdict": "seen_before" if best else "new", "memory": best and best["id"],
                  "cause": best["cause"] if best else "unknown", "fix": best["fix"] if best else "",
                  "confidence": best["match"] if best else 0.0,
-                 "reason": (f"The model could not be asked ({why}). Falling back to the closest past incident: "
-                            f"incident {best['incident']} on {best['service']} ({best['match']:.0%} same shape)."
-                            if best else f"The model could not be asked ({why}) and nothing similar is in memory.")}
+                 "reason": f"The model was unavailable, so this is not a checked answer (tier {wanted} needed the model). "
+                           + (f"Closest past incident: incident {best['incident']} on {best['service']} "
+                              f"({best['match']:.0%} same shape), confirmed as {best['cause']}." if best
+                              else "Nothing similar is in memory, so the cause is unknown.")}
     v["tier"] = tier
     v["candidates"] = [{k: c[k] for k in ("id", "match", "cause", "service", "incident", "collective", "text")}
                        for c in cands[:5]]
