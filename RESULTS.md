@@ -141,3 +141,18 @@ without memory 20/30 correct, 30 LLM calls.
 These are the cases the `new` tier (model + runbook) is for. Seen in the logged prompt for incident 2:
 Meko's search returned the runbook sections "Traffic surge" and "Memory leak", not "Slow database queries".
 The model would still get the 8 cause names in the system prompt, but not the right section's text.
+
+## Run 4b (3 Dec 2026): can Meko find the right runbook section?
+Measured by the reviewing agent (not by measure.py): context_search with each incident's shape sentence,
+then check if the runbook section of the true cause is among the knowledge hits.
+
+| runbook | right section returned |
+|---|---|
+| as in run 4, fresh datapack | 1 of 5 fault shapes |
+| + one "On the charts:" line per section, fresh datapack | 30/30 (top-1 11/30, top-3 18/30) |
+| same, in the mature measure datapack | 22/30 |
+
+Why: Meko's search model matches wording, so knowledge must be written in the words the agent searches
+with ("latency goes up", "database connection wait"). Ranking is still weak, so the model gets every
+section Meko returns. In the mature datapack Meko also returns all 17 collective memories each time:
+`limit` does not cap knowledge results.
