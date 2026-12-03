@@ -62,3 +62,16 @@ def sentence(codes):
             moved.append(f"{NAMES[name]} goes {way} {SIZE_WORDS[size]}, {SPEED_WORDS[speed]}, for {length}.")
     normal = f"{', '.join(still)} stay normal." if still else ""
     return " ".join(moved + [normal]).strip() or "nothing changes."
+
+
+def agreement(codes_a, codes_b):
+    """How alike two code lines are. Per metric: both flat +2; both moved the same way +2,
+    +1 if same size, +1 if same speed. Opposite ways or flat vs moved: 0. Length is ignored."""
+    score = 0
+    for a, b in zip(codes_a.split(), codes_b.split()):
+        a, b = a.split(":")[1:], b.split(":")[1:]   # drop the metric name
+        if a == ["flat"] and b == ["flat"]:
+            score += 2
+        elif a != ["flat"] and b != ["flat"] and a[0] == b[0]:
+            score += 2 + (a[1] == b[1]) + (a[2] == b[2])
+    return score
