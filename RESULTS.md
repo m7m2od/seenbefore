@@ -352,8 +352,8 @@ shop-a because Run 6 had a false alarm there):
 - Still wrong without memory: the 3 later shop-b slow_db (two "Slow external service", one "unknown"), the
   same 3 as in Run 6. The runbook alone cannot tell the two slow causes apart (Run 6, note 1).
 
-Watcher replay of the opening rule alone (`replay_watcher.py r0`, the real `agents.tick` with Meko and the model
-stubbed), after the change:
+Watcher replay of the opening rule alone (a scratch script, not in the repo: the real `agents.tick` with Meko
+and the model stubbed), after the change:
 - 30 recorded faults: shop-a 15/15 found, delay median 9 s worst 24 s, shop-b 15/15, median 9 s worst 14 s;
   0 opens with no fault; 0 real faults closed as noise (before: 2 opens with no fault, both reached the model).
 - The server's first hour (7 faults, shared CPU, restarts): shop-a 3/3 (delays 7, 10, 29 s), shop-b 4/4

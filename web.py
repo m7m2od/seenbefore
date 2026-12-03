@@ -220,6 +220,7 @@ def fault(body):
     try:
         db.execute("CREATE TABLE IF NOT EXISTS chaos (id INTEGER PRIMARY KEY, ts REAL, service TEXT, fault TEXT,"
                    " strength REAL, by TEXT, status TEXT, incident INTEGER)")
+        db.execute("BEGIN IMMEDIATE")          # check and insert as one step: two requests at once got both 200
         # One fault at a time on the whole server: two memory leaks at once could pass the 560 MB cap (chaos.py).
         busy = db.execute("SELECT service FROM chaos WHERE status IN ('requested','running') ORDER BY id").fetchone()
         if busy:

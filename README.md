@@ -122,6 +122,13 @@ is the cross-service case: shop-b used what shop-a learned.
 the first 6 incidents, 4 of the middle 7, 5 of the last 7. Exact took 137 ms on average, similar 2.7 s, new 2.8 s.
 This run was easy: 5 faults with 5 different shapes. 20/20 means "works on these 5 shapes", not more.
 
+**Run 7: the same replay after two fixes found by running on the server.** The watcher now opens only when a
+metric is up in the newest 5 s, and tier `new` no longer shows the model weak memory matches (see "Operations").
+With memory 30/30 right (17 model calls, $0.0088), without memory 27/30. The watcher found 30/30 (median 9 s, worst
+24 s) and the 2 false alarms of Run 6 are gone. Two of the 30 were close calls: one flipped with the prompt, one
+only because its incident opened 5 s later. So read 30/30 as "works on these 5 shapes". The tables above and the
+write-up page stay on Run 6, whose logs are in the repo.
+
 **What we learned about Meko's search** (runs 1-4c):
 - Meko's search reads English, not codes. Codes found the right past incident 1/10 times, sentences 6/10 (Run 1);
   5/15 vs 9/15 with a fifth metric (Run 2). So we store sentences and keep the codes beside them.
@@ -203,6 +210,19 @@ How failures are handled:
 
 When something is wrong, look first at the Health badges (or `/healthz`), then at the newest rows with `ok=0` in the
 `log` table: they say in plain words what failed.
+
+### What running it on the server changed
+
+Four problems showed up only on the server (3 Dec 2026). Each was found in the logs, fixed, and measured again:
+
+| what we saw | how we found it | fix | measured effect |
+|---|---|---|---|
+| 10 false alarms in the first hour, 5 of them reached the model | `incidents` table, then a replay of that hour's per-second metrics through the watcher: short latency blips on the shared CPU, and latency going *down* after a restart | open only when a metric is up in the newest 5 s; 20 s later, noise if the change is already over | same hour replayed: 22 opens with no fault -> 5, and 13 -> 1 reach the model; all 7 real faults still found. Recorded faults: 30/30 found, 2 false alarms -> 0 (Run 7) |
+| an incident where only latency rose was named "Memory leak" | the logged prompt of that incident: it listed two memories with a 67% shape match | tier `new` shows the model the runbook only | replay with memory: 28/30 -> 30/30 right (Run 7) |
+| two memory-leak faults at once could pass the 560 MB memory cap, and the kernel would kill Meko | measured memory: 286 MB with no fault, 427 MB at the peak of one | one fault at a time, decided in `chaos.py`; the API answers 429 | 300 pairs of requests sent at the same moment: both accepted 293 times before, 0 times after |
+| every dashboard poll read the whole `log` table once per incident | `EXPLAIN QUERY PLAN`: `SCAN log` | an index on `log(conversation)` | `SEARCH log USING INDEX log_conversation` |
+
+Cost: with memory the 30-incident replay costs $0.0088 (17 model calls); without memory $0.0181 (30 calls).
 
 ## Deploy
 
