@@ -4,17 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>seenbefore</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400&display=swap">
 <style>
 :root {
-  /* tokens shared with the write-up (docs/index.html) */
-  --desk: #EDEFF2; --paper: #FFFFFF; --minor: #F6D6D4; --major: #EBAFAC; --marker: #FFE14A;
-  --sans: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif; --mono: "IBM Plex Mono", ui-monospace, monospace;
-  --bg: var(--desk); --card: var(--paper); --ink: #1B2238; --muted: #5C6378; --line: #D5D9E0;
-  --accent: #1B2238; --series1: #257de0; --series2: #f47230; --base: #aab1bb; --shade: #e6effb;
-  --good: #2C6B3C; --warn: #a35f00; --bad: #B3261E;
+  /* the write-up's tokens (docs/index.html): dark petrol panel, one amber lamp = "this changed / this matched" */
+  --panel: #0F2A31; --screen: #0A1E23; --ink: #EAF1F0; --muted: #93AAAE; --line: #25464E; --lamp: #FFB52E;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; --mono: ui-monospace, Menlo, monospace;
+  --bg: var(--panel); --card: var(--screen); --accent: var(--ink); --series1: #C9D8DA; --series2: var(--lamp); --base: #5E7A80;
+  --good: #7DD3A0; --warn: var(--lamp); --bad: #FF8A7A; color-scheme: dark;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 var(--sans); }
@@ -27,7 +23,7 @@ a { color: inherit; text-underline-offset: 3px; }
 .muted { color: var(--muted); }
 .num { font-variant-numeric: tabular-nums; }
 td.num { white-space: nowrap; }
-.notice { background: color-mix(in srgb, var(--marker) 45%, var(--paper)); border: 1px solid var(--line); padding: 3px 10px; margin: 0; max-width: none; font-size: 14px; }
+.notice { background: transparent; color: var(--lamp); border: 1px solid var(--line); border-left: 3px solid var(--lamp); padding: 3px 10px; margin: 0; max-width: none; font-size: 14px; }
 .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
 .card { background: var(--card); border: 1px solid var(--line); padding: 8px 10px; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
@@ -37,8 +33,8 @@ td.num { white-space: nowrap; }
 .charts.five { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 6px 0 0; }
 .five canvas { height: 44px; }
 .strip { display: grid; gap: 6px; }
-.tstats { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); border: 1px solid var(--line); background: var(--paper); margin: 0; }
-.tstats div { padding: 6px 10px; border-left: 1px solid var(--minor); }
+.tstats { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); border: 1px solid var(--line); background: var(--card); margin: 0; }
+.tstats div { padding: 8px 12px; border-left: 1px solid var(--line); }
 .tstats div:first-child { border-left: 0; }
 .tstats dt { font-size: 1.35rem; font-weight: 700; line-height: 1.1; }
 .tstats dd { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.3; }
@@ -46,43 +42,41 @@ td.cut { max-width: 340px; white-space: nowrap; overflow: hidden; text-overflow:
 .charts { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 6px 0; }
 .chart .label { font-size: 13px; color: var(--muted); display: flex; justify-content: space-between; gap: 4px; white-space: nowrap; }
 canvas { width: 100%; height: 70px; display: block; }
-.chart canvas, .card canvas { background-color: var(--paper);   /* the write-up's grid paper */
-  background-image: linear-gradient(var(--major) 1px, transparent 1px), linear-gradient(90deg, var(--major) 1px, transparent 1px),
-    linear-gradient(var(--minor) 1px, transparent 1px), linear-gradient(90deg, var(--minor) 1px, transparent 1px);
-  background-size: 40px 40px, 40px 40px, 8px 8px, 8px 8px; background-position: -1px -1px; }
+.chart canvas, .card canvas { background: var(--screen); }
 canvas.big { height: 120px; }
 .pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 13px; border: 1px solid currentColor; white-space: nowrap; }
 .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
-.badge { display: inline-block; padding: 1px 8px; font-size: 13px; background: var(--desk); color: var(--ink); white-space: nowrap; }
-.badge.memory { background: color-mix(in srgb, var(--marker) 55%, var(--paper)); } .badge.collective { background: var(--marker); }
+.badge { display: inline-block; padding: 1px 8px; font-size: 13px; border: 1px solid var(--line); color: var(--ink); white-space: nowrap; border-radius: 3px; }
+.badge.memory, .badge.collective { background: var(--lamp); border-color: var(--lamp); color: var(--screen); font-weight: 600; }
 table { width: 100%; border-collapse: collapse; background: var(--card); }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 14px; }
-th { font-weight: 500; color: var(--muted); font-size: 13px; border-bottom-color: var(--major); }
-td { border-bottom-color: var(--minor); }
+th { font-weight: 500; color: var(--muted); font-size: 13px; border-bottom-color: var(--line); }
+td { border-bottom-color: var(--line); }
 table.dense td { padding: 4px 8px; font-size: 13px; line-height: 1.35; }
 table.dense td.num, table.dense td:nth-child(2) { white-space: nowrap; }
+#why td:nth-child(2) { white-space: nowrap; }
 table.dense td:nth-child(3) { min-width: 260px; }
 button.link { background: none; color: var(--accent); padding: 6px 0; text-decoration: underline; }
-tr.click { cursor: pointer; } tr.click:hover { background: color-mix(in srgb, var(--marker) 30%, var(--paper)); }
+tr.click { cursor: pointer; } tr.click:hover { background: color-mix(in srgb, var(--lamp) 12%, var(--screen)); }
 .scroll { overflow-x: auto; border: 1px solid var(--line); }
 button, select, textarea { font: inherit; }
-button { background: var(--accent); color: #fff; border: 0; border-radius: 4px; padding: 6px 14px; cursor: pointer; }
-select, textarea { border: 1px solid var(--line); border-radius: 4px; padding: 5px 8px; background: #fff; max-width: 100%; }
+button { background: var(--ink); color: var(--panel); border: 0; border-radius: 4px; padding: 6px 14px; cursor: pointer; font-weight: 600; }
+select, textarea { border: 1px solid var(--line); border-radius: 4px; padding: 5px 8px; background: var(--screen); color: var(--ink); max-width: 100%; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .msg { font-size: 14px; margin-top: 6px; min-height: 1.4em; }
-.bar { height: 8px; background: #e7eaee; border-radius: 4px; overflow: hidden; min-width: 60px; }
-.bar > i { display: block; height: 100%; background: var(--series1); border-radius: 4px; }
+.bar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; min-width: 60px; }
+.bar > i { display: block; height: 100%; background: var(--lamp); border-radius: 4px; }
 .tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .tile .big { font-size: 1.5rem; font-weight: 700; line-height: 1.1; }
 /* the "Why" view: a numbered story, because it is a real sequence */
 #why { display: none; }
 .step { display: grid; grid-template-columns: 30px 1fr; gap: 10px; margin-top: 12px; }
-.step > b { width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 14px; }
+.step > b { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); color: var(--lamp); display: grid; place-items: center; font-size: 14px; }
 .step h2 { margin: 1px 0 4px; }
 .said { font-size: 20px; font-weight: 600; }
-.lead { font-size: 16px; background: var(--paper); border: 1px solid var(--line); border-left: 3px solid var(--major); padding: 6px 12px; max-width: none; margin: 6px 0 0; }
-.reason { border-left: 3px solid var(--major); padding: 4px 12px; margin: 8px 0; background: var(--paper); }
-pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.5 var(--mono); background: var(--paper); border: 1px solid var(--line); padding: 8px; max-height: 320px; overflow: auto; margin: 4px 0; }
+.lead { font-size: 16px; background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--lamp); padding: 6px 12px; max-width: none; margin: 6px 0 0; }
+.reason { border-left: 3px solid var(--line); padding: 4px 12px; margin: 8px 0; background: var(--card); }
+pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.5 var(--mono); background: var(--screen); border: 1px solid var(--line); padding: 8px; max-height: 320px; overflow: auto; margin: 4px 0; }
 .legend { font-size: 13px; color: var(--muted); }
 .legend i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin: 0 4px 0 10px; }
 .top { display: flex; align-items: center; gap: 4px 16px; min-height: 48px; padding-block: 6px; flex-wrap: wrap; }
@@ -90,7 +84,7 @@ pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.5 var(--mono);
 .mark { font-weight: 700; font-size: 1.25rem; letter-spacing: -0.01em; text-decoration: none; }
 .top nav { display: flex; gap: 6px 20px; font-size: 0.95rem; color: var(--muted); flex-wrap: wrap; }
 .top nav a[aria-current="page"] { color: var(--ink); text-decoration: none; font-weight: 600; }
-@media (max-width: 900px) { .tstats { grid-template-columns: repeat(4, minmax(0, 1fr)); } .tstats div:nth-child(4n+1) { border-left: 0; } .tstats div:nth-child(n+5) { border-top: 1px solid var(--minor); } }
+@media (max-width: 900px) { .tstats { grid-template-columns: repeat(4, minmax(0, 1fr)); } .tstats div:nth-child(4n+1) { border-left: 0; } .tstats div:nth-child(n+5) { border-top: 1px solid var(--line); } }
 @media (max-width: 600px) { .charts.five { grid-template-columns: repeat(3, minmax(0, 1fr)); } td.cut { max-width: 180px; } .step { grid-template-columns: 1fr; } .step > b { display: none; } }
 </style>
 </head>
@@ -119,16 +113,19 @@ pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.5 var(--mono);
 
 <script>
 "use strict";
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 // Every piece of server data goes in through textContent, never innerHTML.
+// The stored shape sentences say "errors goes up" (one word list for every metric); say it right on screen.
+const grammar = t => typeof t === "string" ? t.replace(/\berrors goes\b/g, "errors go").replace(/\berrors is\b/g, "errors are") : t;
 function el(tag, props, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
-    if (k === "text") e.textContent = v;
+    if (k === "text") e.textContent = grammar(v);
     else if (k === "class") e.className = v;
     else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
     else e.setAttribute(k, v);
   }
-  for (const k of kids) if (k != null) e.append(k);
+  for (const k of kids) if (k != null) e.append(grammar(k));
   return e;
 }
 const $ = id => document.getElementById(id);
@@ -164,18 +161,18 @@ function chart(cv, series, o) {
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
     const g = cv.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
     const xs = series.flatMap(s => s.xs), ys = series.flatMap(s => s.ys).filter(y => y != null);
-    if (!xs.length) { g.fillStyle = "#5a6472"; g.font = "12px system-ui"; g.fillText("no data", 4, h / 2); return; }
+    if (!xs.length) { g.fillStyle = css("--muted"); g.font = "12px system-ui"; g.fillText("no data", 4, h / 2); return; }
     const x0 = o.x0 ?? Math.min(...xs), x1 = o.x1 ?? Math.max(...xs);
     const mx = o.top ?? Math.max(...ys, 0), top = (o.top ?? mx * 1.15) || 1, pad = o.bare ? 3 : 14;
     const X = x => (x - x0) / (x1 - x0 || 1) * (w - 2) + 1, Y = y => h - 2 - y / top * (h - pad - 2);
-    if (o.shade) { g.fillStyle = "#e6effb"; const a = X(Math.max(o.shade[0], x0)), b = X(Math.min(o.shade[1], x1)); if (b > a) g.fillRect(a, 0, b - a, h); }
-    g.strokeStyle = "#e3e6ea"; g.lineWidth = 1; g.beginPath(); g.moveTo(0, h - 1.5); g.lineTo(w, h - 1.5); g.stroke();
-    if (!o.bare) { g.fillStyle = "#5a6472"; g.font = "11px system-ui"; g.fillText("highest " + (o.fmt || String)(mx), 2, 10); }
+    if (o.shade) { g.fillStyle = "rgba(255,181,46,.10)"; const a = X(Math.max(o.shade[0], x0)), b = X(Math.min(o.shade[1], x1)); if (b > a) g.fillRect(a, 0, b - a, h); }
+    g.strokeStyle = css("--line"); g.lineWidth = 1; g.beginPath(); g.moveTo(0, h - 1.5); g.lineTo(w, h - 1.5); g.stroke();
+    if (!o.bare) { g.fillStyle = css("--muted"); g.font = "11px system-ui"; g.fillText("highest " + (o.fmt || String)(mx), 2, 10); }
     for (const s of series) {
       g.lineWidth = 2; g.lineJoin = "round";
       for (let i = 1; i < s.xs.length; i++) {
         if (s.xs[i] - s.xs[i - 1] > 3 || s.ys[i] == null || s.ys[i - 1] == null) continue;   // gap: no data
-        g.strokeStyle = o.split != null && s.xs[i] <= o.split ? "#aab1bb" : s.color;
+        g.strokeStyle = o.split != null && s.xs[i] <= o.split ? css("--base") : s.color;
         g.beginPath(); g.moveTo(X(s.xs[i - 1]), Y(s.ys[i - 1])); g.lineTo(X(s.xs[i]), Y(s.ys[i])); g.stroke();
       }
       if (o.dots) for (let i = 0; i < s.xs.length; i++) if (s.ys[i] != null) { g.fillStyle = s.color; g.beginPath(); g.arc(X(s.xs[i]), Y(s.ys[i]), 4, 0, 7); g.fill(); }
@@ -183,15 +180,17 @@ function chart(cv, series, o) {
     if (hx != null) {   // hover: crosshair + value of each series at the nearest point
       const s0 = series[0]; let i = 0;
       s0.xs.forEach((x, j) => { if (Math.abs(X(x) - hx) < Math.abs(X(s0.xs[i]) - hx)) i = j; });
-      g.strokeStyle = "#18202c"; g.lineWidth = 1; g.beginPath(); g.moveTo(X(s0.xs[i]), 0); g.lineTo(X(s0.xs[i]), h); g.stroke();
+      g.strokeStyle = css("--muted"); g.lineWidth = 1; g.beginPath(); g.moveTo(X(s0.xs[i]), 0); g.lineTo(X(s0.xs[i]), h); g.stroke();
       const label = (o.xfmt ? o.xfmt(s0.xs[i]) + ": " : "") + series.map(s => (s.name ? s.name + " " : "") + (s.ys[i] == null ? "no requests" : (o.fmt || String)(s.ys[i]))).join(", ");
       g.font = "12px system-ui"; const tw = g.measureText(label).width + 8, tx = Math.min(Math.max(X(s0.xs[i]) - tw / 2, 0), w - tw);
-      g.fillStyle = "rgba(255,255,255,.92)"; g.fillRect(tx, h - 22, tw, 18); g.fillStyle = "#18202c"; g.fillText(label, tx + 4, h - 9);
+      g.fillStyle = "rgba(10,30,35,.92)"; g.fillRect(tx, h - 22, tw, 18); g.fillStyle = css("--ink"); g.fillText(label, tx + 4, h - 9);
     }
   };
   cv._draw = draw; cv.onmousemove = e => draw(e.offsetX); cv.onmouseleave = () => draw(null);
   draw(null);
 }
+// Cut long text at a word, not in the middle of one.
+const short = (t, n = 160) => t.length <= n ? t : t.slice(0, t.lastIndexOf(" ", n)) + "…";
 const redraw = root => root.querySelectorAll("canvas").forEach(c => c._draw && c._draw(null));
 // Redraw any chart whose size changed (window resize, zoom, a section that was hidden). Run on resize and every poll.
 const fixSizes = () => document.querySelectorAll("canvas").forEach(c => {
@@ -207,7 +206,7 @@ const metricChart = (rows, key, label, f, o, big) => {
   const last = ys.length && ys[ys.length - 1] != null ? f(ys[ys.length - 1]) : "–";
   const high = ys.filter(y => y != null), box = el("div", {class: "chart", title: o.bare ? `${label}: now ${last}, highest ${high.length ? f(Math.max(...high)) : "–"} in the last 3 minutes (one point per second)` : ""},
     el("div", {class: "label"}, el("span", {text: label}), el("span", {class: "num", text: big ? "" : last})), cv);
-  chart(cv, [{xs: rows.map(r => r.ts), ys, color: "#257de0"}], {fmt: f, xfmt: t => fmt.time(t), ...o});
+  chart(cv, [{xs: rows.map(r => r.ts), ys, color: css("--series2")}], {fmt: f, xfmt: t => fmt.time(t), ...o});
   return box;
 };
 
@@ -294,7 +293,7 @@ function renderOps() {
   const used = L.calls_today || 0, share = Math.min(1, used / (L.budget || 1));
   const budget = el("div", {class: "row small", title: "Past the limit the agent stops calling the model and falls back to memory."},
     el("span", {class: "muted", text: "Model budget"}),
-    el("div", {class: "bar", style: "width:160px"}, el("i", {style: `width:${share * 100}%;background:${share > .8 ? "#B3261E" : "#1B2238"}`})),
+    el("div", {class: "bar", style: "width:160px"}, el("i", {style: `width:${share * 100}%;background:${share > .8 ? css("--bad") : css("--lamp")}`})),
     el("span", {class: "num" + (share > .8 ? " bad" : ""), text: `${used} of ${L.budget} model calls today`}));
   const exact = (I.tier || {}).exact || 0, diagnosed = Object.values(I.tier || {}).reduce((a, b) => a + b, 0);
   const st = I.status || {}, chaos = o.chaos ? Object.values(o.chaos).reduce((a, b) => a + b, 0) : null;
@@ -318,11 +317,11 @@ function renderOps() {
   const c2 = el("canvas", {role: "img", "aria-label": "model tokens per incident"});
   $("trend").replaceChildren(el("h2", {}, "Learning trend ", el("span", {class: "muted small", text: "one point per 10 confirmed incidents, oldest left"})),
     el("div", {class: "grid"},
-      el("div", {class: "card"}, el("div", {class: "legend"}, el("i", {style: "background:#257de0"}), "right answer", el("i", {style: "background:#f47230"}), "from memory, no model call"), c1),
+      el("div", {class: "card"}, el("div", {class: "legend"}, el("i", {style: "background:" + css("--series1")}), "right answer", el("i", {style: "background:" + css("--series2")}), "from memory, no model call"), c1),
       el("div", {class: "card"}, el("div", {class: "legend", text: "Model tokens per incident"}), c2)));
-  chart(c1, [{xs, ys: T.map(t => t.accuracy), color: "#257de0", name: "right"}, {xs, ys: T.map(t => t.from_memory), color: "#f47230", name: "memory"}],
+  chart(c1, [{xs, ys: T.map(t => t.accuracy), color: css("--series1"), name: "right"}, {xs, ys: T.map(t => t.from_memory), color: css("--series2"), name: "memory"}],
     {fmt: fmt.pct, xfmt: xl, dots: true, top: 1});
-  chart(c2, [{xs, ys: T.map(t => t.tokens), color: "#257de0"}], {fmt: v => Math.round(v).toLocaleString("en-US"), xfmt: xl, dots: true});
+  chart(c2, [{xs, ys: T.map(t => t.tokens), color: css("--series2")}], {fmt: v => Math.round(v).toLocaleString("en-US"), xfmt: xl, dots: true});
 }
 
 // ---------- The "Why" view ----------
@@ -372,7 +371,7 @@ function renderWhy(inc) {
 
   const happened = section(1, "What happened",
     el("p", {class: "said", text: inc.sentence || "The watcher is still collecting the shape."}),
-    el("div", {class: "legend"}, el("i", {style: "background:#aab1bb"}), "normal, before", el("i", {style: "background:#257de0"}), "during the incident"),
+    el("div", {class: "legend"}, el("i", {style: "background:" + css("--base")}), "normal, before", el("i", {style: "background:" + css("--series2")}), "during the incident"),
     el("div", {class: "charts"}, ...moved.map(([k, l, f]) => metricChart(rows, k, l, f, {split}, true))),
     still.length ? el("p", {class: "muted", text: "Stayed normal: " + still.join(", ") + "."}) : null);
 
@@ -429,7 +428,7 @@ function renderWhy(inc) {
   const PLAIN = {context_search: "searched memory and the runbook", memory_add: "saved a new memory",
     memory_promote: "shared memories with every service", conversation_create: "opened the incident's record",
     conversation_add_message: "wrote a step to the record", artifact_put: "saved the audit report"};
-  const what = r => r.kind === "meko" ? "Meko: " + (PLAIN[r.name] || r.name) : r.kind === "llm" ? "model call (" + r.name + ")" : r.name + ": " + (r.output || "").slice(0, 140);
+  const what = r => r.kind === "meko" ? "Meko: " + (PLAIN[r.name] || r.name) : r.kind === "llm" ? "model call (" + r.name + ")" : r.name + ": " + short((r.output || "").replace(/memory [0-9a-f]{8}-[0-9a-f-]{27}/g, "the memory").replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "a memory"));
   const trace = el("tbody");
   for (const r of log) {
     const detail = el("tr", {hidden: ""}, el("td", {colspan: 5}, el("b", {text: "Input"}), el("pre", {text: r.input || ""}), el("b", {text: "Output"}), el("pre", {text: r.output || ""})));

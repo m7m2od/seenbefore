@@ -67,7 +67,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlparse(self.path)
         if url.path == "/metrics":
-            n = int(parse_qs(url.query).get("n", ["300"])[0])
+            q = parse_qs(url.query)
+            if "since" in q and "until" in q:      # one incident's window, for the dashboard's "why" chart
+                return self.reply(200, read_range(float(q["since"][0]), float(q["until"][0])))
+            n = int(q.get("n", ["300"])[0])
             return self.reply(200, read_metrics(n))
         if url.path not in ("/home", "/login", "/checkout"):
             return self.reply(404, {"error": "no such route"})
@@ -147,6 +150,18 @@ def read_metrics(n):
         db.close()      # or it stays open until Python's garbage collector runs, with its page cache: +27 MB an hour on the server
     cols = ["ts", "rps", "p95", "err", "cpu", "mem", "dbwait"]
     return [dict(zip(cols, r)) for r in reversed(rows)]
+
+
+def read_range(since, until):
+    """Rows between two times, at most 10 minutes of them. A full scan (no index on ts): about 20 ms, rarely called."""
+    until = min(until, since + 600)
+    db = sqlite3.connect(DB, timeout=30)
+    try:
+        rows = db.execute("SELECT * FROM metrics WHERE ts BETWEEN ? AND ? ORDER BY ts", (since, until)).fetchall()
+    finally:
+        db.close()
+    cols = ["ts", "rps", "p95", "err", "cpu", "mem", "dbwait"]
+    return [dict(zip(cols, r)) for r in rows]
 
 
 def init_db():

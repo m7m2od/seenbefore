@@ -140,6 +140,28 @@ First time vs repeat: a first-time cause costs one Meko search plus one model ca
 Over the 25 repeats the mean is 1.3 s and 390 tokens; 13 of them needed no model call and took 70-190 ms. Group c
 is the cross-service case: shop-b used what shop-a learned.
 
+How it compares, on the same 30 recorded incidents:
+
+| method | right | wrong / unknown | model calls | tokens | dollars |
+|---|---|---|---|---|---|
+| always guess the most common cause (each of the 5 causes appears 6 times) | 6/30 | 24 / 0 | 0 | 0 | $0 |
+| runbook + model, no memory (`MEMORY=0`, Run 6) | 26/30 | 2 / 2 | 30 | 33602 | $0.0183 |
+| memory only, model switched off (Run 4, after the fallback fix) | 23/30 | 0 / 7 | 0 | 0 | $0 |
+| seenbefore: memory + model (Run 6) | 28/30 | 1 / 1 | 17 | 16405 | $0.0094 |
+
+Meko in that replay, counted (from the log of `measure.db`): 30 `context_search` calls, one per incident; 17
+memories written (`memory_add`); 9 `memory_promote` calls to collective memory; 33 conversations (32 incidents + 1
+setup) with 90 turns; 30 audit reports stored (`artifact_put`); 1 runbook upload.
+
+**Two faults, one shape.** Every miss in Run 3 was slow_db mixed up with pool_hog. The cause was our simulator: both
+faults slept while holding a pool connection, so they were one fault under two names. We fixed the simulator (a
+pool hog now takes every connection), not the scorer.
+
+**A shape right after a memory leak.** Incident 13 began while the memory of the leak before it was being freed. So
+its shape said "memory goes down a lot" next to "errors go up slowly". The agent answered "unknown" (confidence
+0.3) rather than guess. With the model switched off, memory used to guess from matches of 50-67% and was wrong 4
+times. Now, below a match of 0.8, it says "unknown": 23 of 30 right, 7 unknown, 0 wrong causes.
+
 **Run 5: live, two services, 25 minutes.** `chaos.py` injected 20 faults (10 per service). Detected 20/20 (median
 11 s, worst 15 s), 0 false alarms, 20/20 right, 10 model calls, $0.0056. Answered from memory, no model call: 1 of
 the first 6 incidents, 4 of the middle 7, 5 of the last 7. Exact took 137 ms on average, similar 2.7 s, new 2.8 s.
@@ -348,6 +370,6 @@ Infriqa Studio's draft from this repo (3 Dec 2026).
 - `runbook.md`: 8 causes with how they look on the charts, symptoms and fix (51)
 - `RESULTS.md`: every run, with the guess made before it (367)
 - `deploy/`: 6 systemd units (20-23 lines each), `seenbefore.slice` and `deploy.sh` (65)
-- `docs/`: the write-up page `index.html` (539), its data `replay.js` (2, built by `export.py`), `architecture.svg`
+- `docs/`: the write-up page `index.html` (316), its data `replay.js` (2, built by `export.py`), `architecture.svg`
   (103), three screenshots, the walkthrough video with its page `walkthrough.html`, and the 10 slides `deck.html`
   (298) with their PDF

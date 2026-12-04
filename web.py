@@ -173,9 +173,27 @@ def incident(i):
         inc = rows[0]
         for k in ("rows", "verdict"):
             inc[k] = json.loads(inc[k]) if inc[k] else None
+        inc["rows"] = full_rows(inc)
         inc["log"] = q(db, "SELECT id, ts, agent, kind, name, ms, ok, tokens_in, tokens_out, cost, input, output"
                            " FROM log WHERE conversation=? ORDER BY ts, id", inc["conversation"])
         return inc
+
+
+def full_rows(inc):
+    """The incident keeps the normal rows before it and the rows after it opened, but not the ~15 s
+    between them, where the fault starts. Fill that gap from the service's own metrics (kept 24 h)."""
+    r, url = inc["rows"], SERVICES.get(inc["service"])
+    if not isinstance(r, dict) or not r.get("baseline") or not r.get("window") or not url:
+        return r
+    base_end = r["baseline"][-1]["ts"]
+    try:
+        full = json.load(urllib.request.urlopen(
+            f"{url}/metrics?since={r['baseline'][0]['ts']}&until={r['window'][-1]['ts']}", timeout=2))
+    except Exception:
+        return r                                     # older than 24 h, or the service is down: keep what we have
+    if len(full) <= len(r["baseline"]) + len(r["window"]):
+        return r
+    return {"baseline": [x for x in full if x["ts"] <= base_end], "window": [x for x in full if x["ts"] > base_end]}
 
 
 def report(i):
