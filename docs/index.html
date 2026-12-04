@@ -178,7 +178,7 @@ footer.links { margin-top: 40px; }
 <script src="replay.js"></script>
 <script>
 (function () {
-  var LIVE = "http://23.95.192.170:8080/live", VIDEO = "https://m7m2od.github.io/seenbefore/walkthrough.html", CODE = "https://github.com/m7m2od/seenbefore";
+  var LIVE = "http://23.95.192.170:8080/live", VIDEO = "", CODE = "https://github.com/m7m2od/seenbefore";
   var SB = window.SB; if (!SB) return;
   function $(id) { return document.getElementById(id); }
   function q(s) { return document.querySelectorAll(s); }
@@ -189,7 +189,7 @@ footer.links { margin-top: 40px; }
 
   // ---- links and numbers: every number comes from replay.js ----
   q("a.live").forEach(function (a) { a.href = LIVE; });
-  q("a.video").forEach(function (a) { a.href = VIDEO; });
+  q("a.video").forEach(function (a) { if (VIDEO) a.href = VIDEO; else a.remove(); });   // no public video for now
   q("a.repo").forEach(function (a) { a.href = CODE; });
   q("[data-n]").forEach(function (el) { el.textContent = num(el.dataset.n.split(".").reduce(function (o, k) { return o[k]; }, SB)); });
   var byId = {}; SB.incidents.forEach(function (s) { byId[s.id] = s; });

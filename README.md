@@ -5,8 +5,7 @@ same shape in Meko and says what fixed it. Every fix an engineer confirms makes 
 service.
 
 Write-up with a replay of 6 recorded incidents: https://m7m2od.github.io/seenbefore/ · Live dashboard (simulated
-faults on a small server, running now): http://23.95.192.170:8080/live · Walkthrough video (4:50, design ->
-build -> operate): https://m7m2od.github.io/seenbefore/walkthrough.html · 10 slides:
+faults on a small server, running now): http://23.95.192.170:8080/live · 10 slides:
 [docs/seenbefore-deck.pdf](docs/seenbefore-deck.pdf)
 
 One real verdict (Run 6 replay, incident 17, logged in `measure.db`):
@@ -32,7 +31,6 @@ the engineer corrected it. shop-b then reused that correction. (The engineer in 
 | deploy | live at http://23.95.192.170:8080/live ; how in "Deploy" |
 | operate | "Operations", "What running it on the server changed", "Measured on the server" |
 | what Infriqa did and what other tools did | "Built with Infriqa vs other tools" |
-| the walkthrough video | https://m7m2od.github.io/seenbefore/walkthrough.html (computer voice, captions on screen) |
 | every run, with the guess made before it | `RESULTS.md` |
 
 ## The problem
@@ -371,5 +369,5 @@ Infriqa Studio's draft from this repo (3 Dec 2026).
 - `RESULTS.md`: every run, with the guess made before it (367)
 - `deploy/`: 6 systemd units (20-23 lines each), `seenbefore.slice` and `deploy.sh` (65)
 - `docs/`: the write-up page `index.html` (316), its data `replay.js` (2, built by `export.py`), `architecture.svg`
-  (103), three screenshots, the walkthrough video with its page `walkthrough.html`, and the 10 slides `deck.html`
+  (103), three screenshots, and the 10 slides `deck.html`
   (298) with their PDF
