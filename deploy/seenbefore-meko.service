@@ -13,6 +13,9 @@ WorkingDirectory=/opt/seenbefore
 ExecStart=/opt/seenbefore/.local/share/meko/app/current/bin/meko serve --port 7777
 Restart=on-failure
 RestartSec=5
+# Meko's engine process keeps growing: 364 MB after 7 hours, 421 MB after 7.5 hours on a second run (RAM + swap).
+# So systemd stops it after 6 hours and Restart=on-failure starts it again. Its data is on disk; it is back in about 10 s.
+RuntimeMaxSec=6h
 Nice=10
 NoNewPrivileges=true
 
