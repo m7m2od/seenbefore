@@ -167,7 +167,8 @@ Everything else, including every wrong verdict and why: [RESULTS.md](RESULTS.md)
 ## Run it yourself
 
 You need: Python 3.12 or newer (standard library only, no pip packages), Meko installed and running on
-127.0.0.1:7777 (`meko start`; the token comes from `meko token`), and `OPENAI_API_KEY=...` in `.env`. `python`
+127.0.0.1:7777 (`meko start`; the token comes from `meko token`), and `OPENAI_API_KEY=...` in `.env`. `meko status`
+must say "Context engine ready": without the engine every search fails. `python`
 below means Python 3.12 (with uv: `uv run --python 3.12 --no-project python`).
 
 ```
@@ -276,7 +277,7 @@ Measured on the server (3 Dec 2026; 1 CPU, shared with other services):
 | what | number | how we know |
 |---|---|---|
 | CPU, no fault running | about 18% of one CPU for everything (each shop 5.5%, traffic 5.8%, Meko 0.1%) | cgroup `cpu.stat`, 20 s apart |
-| memory, no fault running | first hour: 286 MB (Meko 182 MB, each shop about 22 MB). After 7 hours: 364 MB in RAM and 192 MB in swap. Meko's engine process had grown to 364 MB (RAM + swap) and stayed there for the 20 minutes we then watched; all our own processes together use about 85 MB | cgroup `memory.current` and `memory.swap.current`; `VmRSS` + `VmSwap` of the process |
+| memory, no fault running | first hour: 286 MB (Meko 182 MB, each shop about 22 MB). After 7 hours: 364 MB in RAM and 192 MB in swap. Meko's engine process had grown to 364 MB (RAM + swap) and stayed there for the 35 minutes we then watched; all our own processes together use about 85 MB | cgroup `memory.current` and `memory.swap.current`; `VmRSS` + `VmSwap` of the process |
 | peak during faults | first hour: 50% CPU, 427 MB. After 7 hours a memory-leak fault peaks at 460 to 480 MB, because Meko had grown: at the soft limit, 80 MB under the cap | same, sampled during 6 injected faults; later every 5 s during 2 memory-leak faults |
 | dashboard viewers | 1 or 3 pages polling: the shops' latency does not change (2.3% of seconds above 15 ms, same as with nobody) | a script polling `/api/state` every 2 s from outside, 90 s per case |
 | faults found | 7 of 7, 11 to 30 s after the fault started | `chaos` and `incidents` tables |
