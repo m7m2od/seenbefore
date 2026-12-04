@@ -9,28 +9,29 @@
 /* An operations panel: dark petrol ground, one amber lamp that means "this changed / this matched". */
 :root { --panel: #0F2A31; --screen: #0A1E23; --ink: #EAF1F0; --muted: #93AAAE; --line: #25464E; --lamp: #FFB52E; color-scheme: dark; }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--panel); color: var(--ink); font: 19px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-variant-numeric: tabular-nums; }
+body { margin: 0; background: var(--panel); color: var(--ink); font: 17px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-variant-numeric: tabular-nums; }
 h1, h2, h3, p, ol, figure { margin: 0; }
 ol { list-style: none; padding: 0; }
 p { max-width: 60ch; }
 a { color: inherit; text-underline-offset: 3px; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-main { max-width: 1080px; margin: 0 auto; padding: 56px 24px 140px; }
-section { margin-top: 140px; }
-section.replay { margin-top: 40px; }
-h1 { font-size: clamp(56px, 9vw, 124px); font-weight: 700; letter-spacing: -0.045em; line-height: 0.9; }
-h2 { font-size: 24px; font-weight: 600; line-height: 1.3; max-width: 40ch; }
-.tag { margin-top: 20px; }
-.links { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; margin-top: 24px; }
+main { max-width: 1080px; margin: 0 auto; padding: 32px 24px 64px; }
+section { margin-top: 72px; }
+section.replay { margin-top: 24px; }
+header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 32px; }
+h1 { font-size: clamp(44px, 6vw, 72px); font-weight: 700; letter-spacing: -0.045em; line-height: 0.9; }
+h2 { font-size: 20px; font-weight: 600; line-height: 1.3; max-width: 40ch; }
+.tag { margin-top: 10px; color: var(--muted); }
+.links { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 0; }
 .btn { background: var(--ink); color: var(--panel); border-radius: 4px; padding: 8px 18px; text-decoration: none; font-weight: 600; }
 .mut { color: var(--muted); }
 .lamp { color: var(--lamp); }
 .small { font-size: 15px; color: var(--muted); }
-.more { margin-top: 40px; }
+.more { margin-top: 20px; font-size: 15px; }
 
 /* The replay box: the only boxed thing on the page */
-.box { display: grid; grid-template-columns: minmax(0, 58fr) minmax(0, 42fr); gap: 24px 40px; padding: 24px;
+.box { display: grid; grid-template-columns: minmax(0, 58fr) minmax(0, 42fr); gap: 16px 32px; padding: 20px;
   background: var(--screen); border: 1px solid var(--line); border-radius: 6px; }
 .lead { position: relative; height: 64px; }
 .lead canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -41,36 +42,39 @@ h2 { font-size: 24px; font-weight: 600; line-height: 1.3; max-width: 40ch; }
 .axis { position: relative; height: 24px; font-size: 13px; color: var(--muted); }
 .axis span { position: absolute; top: 6px; transform: translateX(-50%); white-space: nowrap; }
 .axis span.end { transform: translateX(-100%); }
-.steps { display: grid; gap: 18px; align-content: start; }
-.steps h3 { font-size: 15px; font-weight: 400; color: var(--muted); }
+.steps { display: grid; gap: 10px; align-content: start; }
+.steps h3 { font-size: 13px; font-weight: 400; color: var(--muted); }
 .steps h3 span { display: inline-block; width: 1.4em; }
-.steps .v { font-size: 17px; line-height: 1.45; margin-top: 2px; display: grid; gap: 4px; }
-.cause { font-size: 28px; font-weight: 600; line-height: 1.15; }
-.legend { margin-top: 12px; }
-.tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; margin-top: 20px; }
+.steps .v { font-size: 15px; line-height: 1.4; margin-top: 2px; display: grid; gap: 4px; }
+.cause { font-size: 22px; font-weight: 600; line-height: 1.15; }
+.legend { margin-top: 8px; }
+.tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; margin-top: 8px; }
 .tab { position: relative; padding: 8px 0 10px; font-size: 15px; color: var(--muted); }
 .tab[aria-current="true"] { color: var(--ink); }
 .tab[aria-current="true"]::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: var(--p, 100%); background: var(--lamp); }
 .toggle { margin-left: auto; min-width: 12.5em; border: 1px solid var(--line); border-radius: 4px; padding: 6px 14px; font-size: 15px; }  /* fits both labels, so the row never rewraps */
-.note { margin-top: 16px; }
+.note { margin-top: 8px; }
 
 /* Numbers, diagram, plain lines */
-.nums { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 40px 72px; margin-top: 48px; }
-.big { font-size: clamp(64px, 10vw, 128px); font-weight: 600; letter-spacing: -0.04em; line-height: 1; }
-.lab { max-width: 22ch; margin-top: 12px; color: var(--muted); }
-.flow { margin-top: 48px; }
+.nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 40px; margin-top: 20px; }
+.big { font-size: clamp(44px, 6vw, 72px); font-weight: 600; letter-spacing: -0.04em; line-height: 1; }
+.lab { max-width: 26ch; margin-top: 6px; font-size: 15px; color: var(--muted); }
+.flow { margin-top: 24px; }
 .flow svg { display: block; width: 100%; height: auto; overflow: visible; }
 .flow text { fill: var(--ink); font-size: 18px; }
 .flow text.lbl { fill: var(--muted); font-size: 16px; }
 .flow rect, .flow path { fill: none; stroke: var(--line); }
 .flow rect.meko { stroke: var(--lamp); }
 .flow .v { display: none; max-width: 340px; }
-.lines { display: grid; gap: 28px; margin-top: 32px; }
+.lines { display: grid; gap: 10px; margin-top: 12px; font-size: 15px; color: var(--muted); }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 48px; }
+footer.links { margin-top: 40px; }
 
 @media (max-width: 899px) { .flow .h { display: none; } .flow .v { display: block; } }
 @media (max-width: 760px) {
   main { padding: 40px 20px 80px; }
-  section { margin-top: 80px; }
+  section { margin-top: 56px; }
+  .pair { grid-template-columns: minmax(0, 1fr); }
   .box { grid-template-columns: minmax(0, 1fr); padding: 16px; }
   .lead { height: 56px; }
   .nums { grid-template-columns: minmax(0, 1fr); gap: 32px; }
@@ -81,8 +85,8 @@ h2 { font-size: 24px; font-weight: 600; line-height: 1.3; max-width: 40ch; }
 <body>
 <main>
   <header>
-    <h1>seenbefore</h1>
-    <p class="tag">Charts that remember: it finds the past incident with the same shape, and its fix.</p>
+    <div><h1>seenbefore</h1>
+    <p class="tag">Charts that remember: it finds the past incident with the same shape, and its fix.</p></div>
     <p class="links"><a class="live btn" href="#">Live demo</a><a class="video" href="#">Video</a><a class="repo" href="#">Code</a></p>
   </header>
 
@@ -149,7 +153,8 @@ h2 { font-size: 24px; font-weight: 600; line-height: 1.3; max-width: 40ch; }
     <p class="more"><a href="https://github.com/m7m2od/seenbefore#how-meko-is-used">How each Meko feature is used</a></p>
   </section>
 
-  <section>
+  <section class="pair">
+    <div>
     <h2>We tried to break it</h2>
     <div class="lines">
       <p>Meko's search reads English, not codes. Shape codes found the right past incident 1 time in 10; plain sentences, 6 in 10.</p>
@@ -157,17 +162,17 @@ h2 { font-size: 24px; font-weight: 600; line-height: 1.3; max-width: 40ch; }
       <p>A mixed shape gets the answer "unknown", not a guess.</p>
     </div>
     <p class="more"><a href="https://github.com/m7m2od/seenbefore/blob/main/RESULTS.md">Every run is in RESULTS.md</a></p>
-  </section>
-
-  <section>
+    </div>
+    <div>
     <h2>Limits</h2>
     <div class="lines">
       <p>The faults are injected on purpose: 5 fault types on 2 copies of one small service.</p>
       <p>The engineer is a script that knows which fault was injected. The agents never see its name.</p>
       <p>One small server. 30 replayed and 20 live incidents, one run each.</p>
     </div>
-    <p class="links more"><a class="live btn" href="#">Live demo</a><a class="video" href="#">Video</a><a class="repo" href="#">Code</a><a href="https://github.com/m7m2od/seenbefore#readme">README</a></p>
+    </div>
   </section>
+  <footer class="links"><a class="live btn" href="#">Live demo</a><a class="video" href="#">Video</a><a class="repo" href="#">Code</a><a href="https://github.com/m7m2od/seenbefore#readme">README</a></footer>
 </main>
 
 <script src="replay.js"></script>
