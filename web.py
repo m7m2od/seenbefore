@@ -329,6 +329,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if ctype.startswith("text/markdown"):
             self.send_header("Content-Disposition", 'attachment; filename="incident-report.md"')
         self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-cache")      # browsers check for a new page each time; no stale look after a deploy
         self.end_headers()
         self.wfile.write(data)
 
